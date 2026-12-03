@@ -5,6 +5,7 @@ void main() => runApp(const DogarApp());
 
 const red = Color(0xFFC62828);
 const halls = ['Ground Floor', 'Basement Hall', 'Rooftop', '1st Floor', '2nd Floor', 'Outdoor Seating'];
+final Map<String, List<String>> floorOrderTakers = {for (final h in halls) h: <String>[]};
 const menu = <String, double>{
   'Chicken Sajji': 1250, 'Half Sajji': 700, 'Chicken Karahi': 1800,
   'Mutton Karahi': 3200, 'Seekh Kabab': 350, 'Chicken Tikka': 450,
@@ -73,6 +74,7 @@ class _HomeState extends State<Home> {
         _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
         _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
         _nav(Icons.groups, 'Staff & Roles', () => open(const StaffManagementPage())),
+        _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
         _nav(Icons.settings, 'Restaurant Settings', () async {
           final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
             builder: (_) => PosSettingsPage(name: restaurant, currency: currency)));
@@ -177,12 +179,12 @@ class NewOrder extends StatefulWidget {
 }
 
 class _NewOrderState extends State<NewOrder> {
-  String type = 'Dine-in', hall = halls.first, table = 'Table 1';
-  final served = TextEditingController(), discount = TextEditingController(text: '0');
+  String type = 'Dine-in', hall = halls.first, table = 'Table 1', served = '';
+  final discount = TextEditingController(text: '0');
   final cart = <String, int>{};
   double get subtotal => cart.entries.fold(0, (s, e) => s + menu[e.key]! * e.value);
   double get total => (subtotal - (double.tryParse(discount.text) ?? 0)).clamp(0, subtotal);
-  @override void dispose() { served.dispose(); discount.dispose(); super.dispose(); }
+  @override void dispose() { discount.dispose(); super.dispose(); }
 
   Widget _selector(String label, String value, List<String> options, ValueChanged<String?> change, IconData icon) =>
     AnimatedContainer(
@@ -210,9 +212,8 @@ class _NewOrderState extends State<NewOrder> {
             _selector('Table', table, List.generate(30, (i) => 'Table ${i + 1}'), (v) => setState(() => table = v ?? table), Icons.table_restaurant),
           ])
         : const SizedBox.shrink(key: ValueKey('other'))),
-      TextField(controller: served, decoration: InputDecoration(
-        labelText: 'Served By — Order Taker', prefixIcon: const Icon(Icons.badge_outlined, color: red),
-        filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(17), borderSide: BorderSide.none))),
+      _selector('Order Taker — ${type == 'Dine-in' ? hall : 'All Floors'}', served, (type == 'Dine-in' ? floorOrderTakers[hall]! : floorOrderTakers.values.expand((x) => x).toSet().toList()).toList(), (v) => setState(() => served = v ?? ''), Icons.badge_outlined),
+      if (type == 'Dine-in' && floorOrderTakers[hall]!.isEmpty) const Text('Pehle Drawer → Floor Order Takers mein is floor ka staff add karein.', style: TextStyle(color: red)),
       const SizedBox(height: 20),
       const Text('SELECT MENU ITEMS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
       const SizedBox(height: 8),
@@ -252,9 +253,9 @@ class _NewOrderState extends State<NewOrder> {
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
       child: SizedBox(height: 56, child: FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
-        onPressed: cart.isEmpty || served.text.trim().isEmpty ? null : () {
+        onPressed: cart.isEmpty || served.trim().isEmpty ? null : () {
           final order = Order(widget.no, type, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
-            served.text.trim(), Map.of(cart), total, widget.currency);
+            served.trim(), Map.of(cart), total, widget.currency);
           widget.onSave(order);
           Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: order)));
         },
@@ -410,6 +411,29 @@ class KitchenPage extends StatelessWidget {
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
       ))).toList(),
     ),
+  );
+}
+
+
+class FloorStaffPage extends StatefulWidget {
+  const FloorStaffPage({super.key});
+  @override State<FloorStaffPage> createState() => _FloorStaffPageState();
+}
+class _FloorStaffPageState extends State<FloorStaffPage> {
+  String hall = halls.first;
+  final name = TextEditingController();
+  @override void dispose() { name.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Floor Order Takers')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      DropdownButtonFormField<String>(initialValue: hall, decoration: const InputDecoration(labelText: 'Select Floor / Hall'),
+        items: halls.map((h) => DropdownMenuItem(value: h, child: Text(h))).toList(), onChanged: (v) => setState(() => hall = v ?? hall)),
+      TextField(controller: name, decoration: const InputDecoration(labelText: 'Order taker name')),
+      FilledButton.icon(onPressed: () { final n = name.text.trim(); if (n.isNotEmpty) setState(() { floorOrderTakers[hall]!.add(n); name.clear(); }); },
+        icon: const Icon(Icons.person_add), label: const Text('Add Order Taker')),
+      ...halls.map((h) => ExpansionTile(title: Text(h), subtitle: Text('${floorOrderTakers[h]!.length} staff'),
+        children: floorOrderTakers[h]!.map((n) => ListTile(title: Text(n), trailing: IconButton(icon: const Icon(Icons.delete_outline),
+          onPressed: () => setState(() => floorOrderTakers[h]!.remove(n)))).toList())),
+    ]),
   );
 }
 
