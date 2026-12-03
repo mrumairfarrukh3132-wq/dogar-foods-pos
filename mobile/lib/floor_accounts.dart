@@ -88,6 +88,19 @@ class FloorCashierAccounts {
     };
   }
 
+  static Future<void> renameFloor(String oldFloor, String newFloor) async {
+    final accounts = await load();
+    final account = accounts.remove(oldFloor);
+    if (account != null) accounts[newFloor] = account;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_accountsKey, jsonEncode(accounts));
+    final oldProfile = posStaffProfiles.remove('Cashier — $oldFloor');
+    if (oldProfile != null) {
+      oldProfile['defaultHall'] = newFloor;
+      posStaffProfiles['Cashier — $newFloor'] = oldProfile;
+    }
+  }
+
   static Future<void> remove(String floor) async {
     final accounts = await load();
     accounts.remove(floor);
