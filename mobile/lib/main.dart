@@ -197,7 +197,7 @@ class NewOrder extends StatefulWidget {
 }
 
 class _NewOrderState extends State<NewOrder> {
-  String type = 'Dine-in', hall = halls.first, table = (posTables[halls.first]?.isNotEmpty ?? false) ? posTables[halls.first]!.first : '', served = '';
+  String type = 'Dine-in', hall = halls.isNotEmpty ? halls.first : '', table = (halls.isNotEmpty && (posTables[halls.first]?.isNotEmpty ?? false)) ? posTables[halls.first]!.first : '', served = '';
   final discount = TextEditingController(text: '0');
   final discountGivenBy = TextEditingController(text: 'Owner');
   final discountFor = TextEditingController();
@@ -456,7 +456,7 @@ class FloorStaffPage extends StatefulWidget {
   @override State<FloorStaffPage> createState() => _FloorStaffPageState();
 }
 class _FloorStaffPageState extends State<FloorStaffPage> {
-  String hall = halls.first;
+  String hall = halls.isNotEmpty ? halls.first : '';
   final name = TextEditingController();
   @override void dispose() { name.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Floor Order Takers')),
