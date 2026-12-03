@@ -406,11 +406,12 @@ class _NewOrderState extends State<NewOrder> {
   final discountGivenBy = TextEditingController(text: 'Owner');
   final discountFor = TextEditingController();
   final discountReason = TextEditingController();
+  final itemSearch = TextEditingController();
   final cart = <String, int>{};
   String selectedCategory = 'All';
   double get subtotal => cart.entries.fold(0, (s, e) => s + (menu[e.key] ?? 0) * e.value);
   double get total => (subtotal - (double.tryParse(discount.text) ?? 0)).clamp(0, subtotal);
-  @override void dispose() { discount.dispose(); discountGivenBy.dispose(); discountFor.dispose(); discountReason.dispose(); super.dispose(); }
+  @override void dispose() { discount.dispose(); discountGivenBy.dispose(); discountFor.dispose(); discountReason.dispose(); itemSearch.dispose(); super.dispose(); }
 
   Widget _selector(String label, String value, List<String> options, ValueChanged<String?> change, IconData icon) =>
     AnimatedContainer(
@@ -455,7 +456,22 @@ class _NewOrderState extends State<NewOrder> {
         ))),
       ])),
       const SizedBox(height: 10),
-      ...menu.entries.where((e) => selectedCategory == 'All' || (posMenuCategoryByItem[e.key] ?? 'Other') == selectedCategory).map((e) => AnimatedContainer(
+      TextField(
+        controller: itemSearch,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          hintText: selectedCategory == 'All' ? 'Search all menu items...' : 'Search in $selectedCategory...',
+          prefixIcon: const Icon(Icons.search, color: red),
+          suffixIcon: itemSearch.text.isEmpty ? null : IconButton(onPressed: () { itemSearch.clear(); setState(() {}); }, icon: const Icon(Icons.close)),
+          filled: true, fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+        ),
+      ),
+      const SizedBox(height: 8),
+      ...menu.entries.where((e) =>
+        (selectedCategory == 'All' || (posMenuCategoryByItem[e.key] ?? 'Other') == selectedCategory) &&
+        e.key.toLowerCase().contains(itemSearch.text.trim().toLowerCase())
+      ).map((e) => AnimatedContainer(
         duration: const Duration(milliseconds: 200), margin: const EdgeInsets.only(bottom: 7),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: (cart[e.key] ?? 0) > 0 ? red.withValues(alpha: .35) : Colors.transparent)),
         child: ListTile(
@@ -780,103 +796,119 @@ class _HallsPageState extends State<HallsPage> {
   );
 }
 
-class ReportsPage extends StatelessWidget {
+class ReportsPage extends StatefulWidget {
   const ReportsPage({super.key, required this.orders, required this.currency});
   final List<Order> orders;
   final String currency;
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final todayOrders = orders.where((o) =>
-      o.createdAt.year == now.year &&
-      o.createdAt.month == now.month &&
-      o.createdAt.day == now.day).toList();
-    final gross = todayOrders.fold<double>(0, (v, o) => v + o.subtotal);
-    final discounts = todayOrders.fold<double>(0, (v, o) => v + o.discount);
-    final net = todayOrders.fold<double>(0, (v, o) => v + o.total);
-    final itemQuantities = <String, int>{};
-    final itemAmounts = <String, double>{};
-    var fullSajji = 0.0;
-    var halfSajji = 0.0;
-    var quarterSajji = 0.0;
-    for (final order in todayOrders) {
+  @override State<ReportsPage> createState() => _ReportsPageState();
+}
+class _ReportsPageState extends State<ReportsPage> {
+  late DateTime fromDate = DateTime.now();
+  late DateTime toDate = DateTime.now();
+  DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+  String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  Future<void> _chooseRange() async {
+    final picked = await showDateRangePicker(context: context, firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDateRange: DateTimeRange(start: fromDate, end: toDate), helpText: 'REPORT DATE RANGE', saveText: 'SHOW REPORT');
+    if (picked != null) setState(() { fromDate = _day(picked.start); toDate = _day(picked.end); });
+  }
+  void _shiftRange(int days) => setState(() {
+    final length = toDate.difference(fromDate).inDays;
+    fromDate = _day(fromDate.add(Duration(days: days)));
+    toDate = _day(fromDate.add(Duration(days: length)));
+  });
+  @override Widget build(BuildContext context) {
+    final start = _day(fromDate), endExclusive = _day(toDate).add(const Duration(days: 1));
+    final selectedOrders = widget.orders.where((o) => !o.createdAt.isBefore(start) && o.createdAt.isBefore(endExclusive)).toList();
+    final gross = selectedOrders.fold<double>(0, (v, o) => v + o.subtotal);
+    final discounts = selectedOrders.fold<double>(0, (v, o) => v + o.discount);
+    final net = selectedOrders.fold<double>(0, (v, o) => v + o.total);
+    final itemQuantities = <String, int>{}, itemAmounts = <String, double>{};
+    var fullSajji = 0.0, halfSajji = 0.0, quarterSajji = 0.0;
+    for (final order in selectedOrders) {
       for (final entry in order.items.entries) {
-        final name = entry.key;
-        final qty = entry.value;
+        final name = entry.key, qty = entry.value;
         itemQuantities.update(name, (v) => v + qty, ifAbsent: () => qty);
-        itemAmounts.update(name, (v) => v + (menu[name] ?? 0) * qty,
-          ifAbsent: () => (menu[name] ?? 0) * qty);
+        itemAmounts.update(name, (v) => v + (menu[name] ?? 0) * qty, ifAbsent: () => (menu[name] ?? 0) * qty);
         if (name.toLowerCase().contains('sajji')) {
           final lower = name.toLowerCase();
-          if (lower.contains('quarter') || lower.contains('1/4') || lower.contains('qtr')) {
-            quarterSajji += qty;
-          } else if (lower.contains('half') || lower.contains('1/2')) {
-            halfSajji += qty;
-          } else {
-            fullSajji += qty;
-          }
+          if (lower.contains('quarter') || lower.contains('1/4') || lower.contains('qtr')) { quarterSajji += qty; }
+          else if (lower.contains('half') || lower.contains('1/2')) { halfSajji += qty; }
+          else { fullSajji += qty; }
         }
       }
     }
-    final sajjiEquivalent = fullSajji + (halfSajji * 0.5) + (quarterSajji * 0.25);
+    final sajjiEquivalent = fullSajji + halfSajji * 0.5 + quarterSajji * 0.25;
     final itemNames = itemQuantities.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    return Scaffold(
-      appBar: AppBar(title: const Text('Daily Sales & Items Reports')),
+    final isSingleDay = _day(fromDate) == _day(toDate);
+    return Scaffold(appBar: AppBar(title: const Text('Sales & Items Reports')),
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        Text('TODAY — ${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}',
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-        const SizedBox(height: 8),
+        Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+          Row(children: [
+            IconButton(onPressed: () => _shiftRange(-1), icon: const Icon(Icons.chevron_left, color: red), tooltip: 'Previous date range'),
+            Expanded(child: Column(children: [
+              const Text('REPORT PERIOD', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+              Text(isSingleDay ? _date(fromDate) : '${_date(fromDate)} – ${_date(toDate)}',
+                textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            ])),
+            IconButton(onPressed: () => _shiftRange(1), icon: const Icon(Icons.chevron_right, color: red), tooltip: 'Next date range'),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: OutlinedButton.icon(onPressed: _chooseRange, icon: const Icon(Icons.calendar_month), label: const Text('Select Date / Range'))),
+            const SizedBox(width: 8),
+            OutlinedButton(onPressed: () => setState(() { fromDate = _day(DateTime.now()); toDate = _day(DateTime.now()); }), child: const Text('Today')),
+          ]),
+          const SizedBox(height: 6),
+          const Text('Pichli aur agli tareekh/range ke liye arrows use karein.', style: TextStyle(color: Colors.black54, fontSize: 12)),
+        ]))),
         Card(child: Column(children: [
-          ListTile(title: const Text('Total Orders'), trailing: Text('${todayOrders.length}')),
-          ListTile(title: const Text('Gross Sales'), trailing: Text('$currency ${gross.toStringAsFixed(0)}')),
-          ListTile(title: const Text('Total Discounts'), trailing: Text('-$currency ${discounts.toStringAsFixed(0)}')),
-          ListTile(title: const Text('Net Sales'), trailing: Text('$currency ${net.toStringAsFixed(0)}',
-            style: const TextStyle(fontWeight: FontWeight.w900, color: red))),
-          ListTile(title: const Text('Average Order'), trailing: Text('$currency ${(todayOrders.isEmpty ? 0 : net / todayOrders.length).toStringAsFixed(0)}')),
+          ListTile(title: const Text('Total Orders'), trailing: Text('${selectedOrders.length}')),
+          ListTile(title: const Text('Gross Sales'), trailing: Text('${widget.currency} ${gross.toStringAsFixed(0)}')),
+          ListTile(title: const Text('Total Discounts'), trailing: Text('-${widget.currency} ${discounts.toStringAsFixed(0)}')),
+          ListTile(title: const Text('Net Sales'), trailing: Text('${widget.currency} ${net.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, color: red))),
+          ListTile(title: const Text('Average Order'), trailing: Text('${widget.currency} ${(selectedOrders.isEmpty ? 0 : net / selectedOrders.length).toStringAsFixed(0)}')),
         ])),
         const SizedBox(height: 12),
-        const Text('DAILY ITEMS SALES', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        const Text('ITEM SALES REPORT', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
         const SizedBox(height: 6),
         if (itemQuantities.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Aaj abhi koi item sale record nahi hui.')))
-        else Card(child: Column(children: [
-          ...itemNames.map((name) => ListTile(
-            dense: true,
-            title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('Qty: ${itemQuantities[name]}'),
-            trailing: Text('$currency ${itemAmounts[name]!.toStringAsFixed(0)}'),
-          )),
-        ])),
+          const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Is date range mein koi item sale record nahi hui.')))
+        else Card(child: Column(children: itemNames.map((name) => ListTile(dense: true,
+          title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text('Qty: ${itemQuantities[name]}'),
+          trailing: Text('${widget.currency} ${itemAmounts[name]!.toStringAsFixed(0)}'),
+        )).toList())),
         const SizedBox(height: 12),
-        Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('TOTAL SAJJI SOLD', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-            const SizedBox(height: 8),
-            Text('Full Sajji: ${fullSajji.toStringAsFixed(0)}'),
-            Text('Half Sajji: ${halfSajji.toStringAsFixed(0)} × 0.5 = ${(halfSajji * 0.5).toStringAsFixed(2)}'),
-            Text('Quarter Sajji: ${quarterSajji.toStringAsFixed(0)} × 0.25 = ${(quarterSajji * 0.25).toStringAsFixed(2)}'),
-            const Divider(),
-            Text('Total Sajji: ${sajjiEquivalent.toStringAsFixed(2)} Full Sajji Equivalent',
-              style: const TextStyle(fontWeight: FontWeight.w900, color: red, fontSize: 18)),
-          ],
-        ))),
+        Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('TOTAL SAJJI SOLD', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+          const SizedBox(height: 8),
+          Text('Full Sajji: ${fullSajji.toStringAsFixed(0)}'),
+          Text('Half Sajji: ${halfSajji.toStringAsFixed(0)} × 0.5 = ${(halfSajji * 0.5).toStringAsFixed(2)}'),
+          Text('Quarter Sajji: ${quarterSajji.toStringAsFixed(0)} × 0.25 = ${(quarterSajji * 0.25).toStringAsFixed(2)}'),
+          const Divider(),
+          Text('Total Sajji: ${sajjiEquivalent.toStringAsFixed(2)} Full Sajji Equivalent',
+            style: const TextStyle(fontWeight: FontWeight.w900, color: red, fontSize: 18)),
+        ]))),
         const SizedBox(height: 12),
         const Text('DISCOUNT AUDIT', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-        ...todayOrders.where((o) => o.discount > 0).map((o) => Card(child: ListTile(
-          title: Text('Order #${o.no} • $currency ${o.discount.toStringAsFixed(0)}'),
+        ...selectedOrders.where((o) => o.discount > 0).map((o) => Card(child: ListTile(
+          title: Text('Order #${o.no} • ${widget.currency} ${o.discount.toStringAsFixed(0)}'),
           subtitle: Text('Given by: ${o.discountGivenBy}\\nCustomer: ${o.discountFor}\\nReason: ${o.discountReason}\\nHall: ${o.hall} • Taker: ${o.served}'),
         ))),
-        if (todayOrders.every((o) => o.discount <= 0))
-          const Padding(padding: EdgeInsets.all(8), child: Text('Aaj koi discount record nahi hua.')),
+        if (selectedOrders.every((o) => o.discount <= 0))
+          const Padding(padding: EdgeInsets.all(8), child: Text('Is date range mein koi discount record nahi hua.')),
         const SizedBox(height: 12),
-        const ListTile(
-          leading: Icon(Icons.info_outline, color: red),
-          title: Text('Report data note'),
-          subtitle: Text('Ye report isi app session ke orders se banti hai. App band ya restart hone par data abhi save nahi rehta.'),
-        ),
-      ]),
-    );
+        Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('THERMAL PRINTER', style: TextStyle(fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text('Report destination: ${posBillPrinter}'),
+          const Text('Physical thermal printing driver abhi app mein connected nahi hai. Driver integration ke baad report isi bill thermal printer par print hogi.',
+            style: TextStyle(fontSize: 12, color: Colors.black54)),
+        ]))),
+        const ListTile(leading: Icon(Icons.info_outline, color: red), title: Text('Report data note'),
+          subtitle: Text('Date-wise report filhal isi app session ke orders se banti hai. App band/restart hone par orders abhi save nahi rehte.')),
+      ]));
   }
 }
