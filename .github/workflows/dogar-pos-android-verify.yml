@@ -23,7 +23,13 @@ jobs:
           cache: true
       - name: Generate Android platform files
         working-directory: mobile
-        run: flutter create --platforms=android --org com.dogarfoods --project-name pos .
+        run: flutter create --platforms=android --org com.dogarfoods --project-name dogar_pos .
+      - name: Set registered Firebase Android package ID
+        working-directory: mobile
+        run: |
+          sed -i 's/applicationId = ".*"/applicationId = "com.dogarfoods.pos"/' android/app/build.gradle.kts
+          sed -i 's/namespace = ".*"/namespace = "com.dogarfoods.pos"/' android/app/build.gradle.kts
+          find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package .*/package com.dogarfoods.pos/' {} +
       - name: Install dependencies
         working-directory: mobile
         run: flutter pub get
