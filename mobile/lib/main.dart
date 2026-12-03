@@ -265,7 +265,7 @@ class _NewOrderState extends State<NewOrder> {
       child: SizedBox(height: 56, child: FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
         onPressed: cart.isEmpty || served.trim().isEmpty || ((double.tryParse(discount.text) ?? 0) > 0 && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
-          final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal);
+          final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal).toDouble();
           final order = Order(widget.no, type, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
             served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency);
           widget.onSave(order);
@@ -445,9 +445,13 @@ class _FloorStaffPageState extends State<FloorStaffPage> {
       TextField(controller: name, decoration: const InputDecoration(labelText: 'Order taker name')),
       FilledButton.icon(onPressed: () { final n = name.text.trim(); if (n.isNotEmpty) setState(() { floorOrderTakers[hall]!.add(n); name.clear(); }); },
         icon: const Icon(Icons.person_add), label: const Text('Add Order Taker')),
-      ...halls.map((h) => ExpansionTile(title: Text(h), subtitle: Text('${floorOrderTakers[h]!.length} staff'),
-        children: floorOrderTakers[h]!.map((n) => ListTile(title: Text(n), trailing: IconButton(icon: const Icon(Icons.delete_outline),
-          onPressed: () => setState(() => floorOrderTakers[h]!.remove(n)))).toList())),
+      ...halls.map((h) => ExpansionTile(
+        title: Text(h), subtitle: Text('${floorOrderTakers[h]!.length} staff'),
+        children: floorOrderTakers[h]!.map((n) => ListTile(
+          title: Text(n),
+          trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => floorOrderTakers[h]!.remove(n))),
+        )).toList(),
+      )),
     ]),
   );
 }
