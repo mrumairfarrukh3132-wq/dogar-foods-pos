@@ -198,7 +198,7 @@ class NewOrder extends StatefulWidget {
 }
 
 class _NewOrderState extends State<NewOrder> {
-  String type = 'Dine-in', hall = posDefaultHall, table = (posTables[posDefaultHall]?.isNotEmpty ?? false) ? posTables[posDefaultHall]!.first : '', served = '';
+  String type = 'Dine-in', hall = posCashierDefaultHall, table = (posTables[posCashierDefaultHall]?.isNotEmpty ?? false) ? posTables[posCashierDefaultHall]!.first : '', served = '';
   final discount = TextEditingController(text: '0');
   final discountGivenBy = TextEditingController(text: 'Owner');
   final discountFor = TextEditingController();
@@ -232,7 +232,7 @@ class _NewOrderState extends State<NewOrder> {
       _selector('Order Type', type, ['Dine-in', 'Takeaway', 'Delivery', 'Online'], (v) => setState(() => type = v ?? type), Icons.storefront),
       AnimatedSwitcher(duration: const Duration(milliseconds: 240), child: type == 'Dine-in'
         ? Column(key: const ValueKey('dine'), children: [
-            _selector('Hall / Floor', hall, halls, (v) => setState(() { hall = v ?? hall; final ts = posTables[hall] ?? <String>[]; table = ts.isNotEmpty ? ts.first : ''; final staff = floorOrderTakers[hall] ?? <String>[]; served = staff.isNotEmpty ? staff.first : ''; }), Icons.apartment),
+            if (posStaffProfiles[posCurrentCashier]?['canChangeHall'] == true) _selector('Hall / Floor', hall, halls, (v) => setState(() { hall = v ?? hall; final ts = posTables[hall] ?? <String>[]; table = ts.isNotEmpty ? ts.first : ''; final staff = floorOrderTakers[hall] ?? <String>[]; served = staff.isNotEmpty ? staff.first : ''; }), Icons.apartment) else ListTile(leading: const Icon(Icons.apartment, color: red), title: const Text('Assigned Hall / Floor'), subtitle: Text(hall)),
             _selector('Table', table, posTables[hall] ?? <String>[], (v) => setState(() => table = v ?? table), Icons.table_restaurant),
           ])
         : const SizedBox.shrink(key: ValueKey('other'))),
