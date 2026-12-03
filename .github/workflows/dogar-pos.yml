@@ -1,0 +1,44 @@
+name: Build Dogar POS Android APK and Web
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**','.github/workflows/dogar-pos.yml']
+  pull_request:
+    branches: [main]
+    paths: ['mobile/**','.github/workflows/dogar-pos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android and Web platforms
+        run: flutter create --platforms=android,web --project-name dogar_pos .
+      - name: Set Android package
+        run: |
+          sed -i 's/applicationId = ".*"/applicationId = "com.dogarfoods.pos"/' android/app/build.gradle.kts
+          sed -i 's/namespace = ".*"/namespace = "com.dogarfoods.pos"/' android/app/build.gradle.kts
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos lib
+      - run: flutter build apk --debug
+      - run: flutter build web --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dogar-POS-Android-APK
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dogar-POS-Web
+          path: mobile/build/web
