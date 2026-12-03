@@ -608,7 +608,7 @@ class ReportsPage extends StatelessWidget {
         }
       }
     }
-    final sajjiEquivalent = fullSajji + (halfSajji * 0.5) + (quarterSajji * 0.25);
+    final sajjiEquivalent = fullSajji + (halfSajji * 0.5) + (quarterSajji * 0.25);\n    final itemNames = itemQuantities.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return Scaffold(
       appBar: AppBar(title: const Text('Daily Sales & Items Reports')),
       body: ListView(padding: const EdgeInsets.all(12), children: [
@@ -629,15 +629,13 @@ class ReportsPage extends StatelessWidget {
         if (itemQuantities.isEmpty)
           const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Aaj abhi koi item sale record nahi hui.')))
         else Card(child: Column(children: [
-          ...itemQuantities.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
-        ].expand((name) => [
-          ListTile(
+          ...itemNames.map((name) => ListTile(
             dense: true,
             title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text('Qty: ${itemQuantities[name]}'),
             trailing: Text('$currency ${itemAmounts[name]!.toStringAsFixed(0)}'),
-          ),
-        ]).toList())),
+          )),
+        ])),
         const SizedBox(height: 12),
         Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
