@@ -13,10 +13,12 @@ const menu = <String, double>{
 };
 
 class Order {
-  Order(this.no, this.type, this.hall, this.table, this.served, this.items, this.total, this.currency);
+  Order(this.no, this.type, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency);
   final int no;
   final String type, hall, table, served, currency;
   final Map<String, int> items;
+  final double subtotal, discount;
+  final String discountGivenBy, discountFor, discountReason;
   final double total;
   bool completed = false;
 }
@@ -181,10 +183,13 @@ class NewOrder extends StatefulWidget {
 class _NewOrderState extends State<NewOrder> {
   String type = 'Dine-in', hall = halls.first, table = 'Table 1', served = '';
   final discount = TextEditingController(text: '0');
+  final discountGivenBy = TextEditingController(text: 'Owner');
+  final discountFor = TextEditingController();
+  final discountReason = TextEditingController();
   final cart = <String, int>{};
   double get subtotal => cart.entries.fold(0, (s, e) => s + menu[e.key]! * e.value);
   double get total => (subtotal - (double.tryParse(discount.text) ?? 0)).clamp(0, subtotal);
-  @override void dispose() { discount.dispose(); super.dispose(); }
+  @override void dispose() { discount.dispose(); discountGivenBy.dispose(); discountFor.dispose(); discountReason.dispose(); super.dispose(); }
 
   Widget _selector(String label, String value, List<String> options, ValueChanged<String?> change, IconData icon) =>
     AnimatedContainer(
@@ -234,6 +239,11 @@ class _NewOrderState extends State<NewOrder> {
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(labelText: 'Discount amount', prefixIcon: const Icon(Icons.discount_outlined, color: red),
           filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none))),
+      if ((double.tryParse(discount.text) ?? 0) > 0) ...[
+        TextField(controller: discountGivenBy, decoration: const InputDecoration(labelText: 'Discount kis ne diya?')),
+        TextField(controller: discountFor, decoration: const InputDecoration(labelText: 'Kis customer ko discount diya?')),
+        TextField(controller: discountReason, decoration: const InputDecoration(labelText: 'Discount ki wajah')),
+      ],
       const SizedBox(height: 12),
       AnimatedContainer(duration: const Duration(milliseconds: 220), padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(color: const Color(0xffffeeee), borderRadius: BorderRadius.circular(18)),
@@ -245,6 +255,7 @@ class _NewOrderState extends State<NewOrder> {
           ]))),
           const Divider(),
           Text('Subtotal: ${widget.currency} ${subtotal.toStringAsFixed(0)}'),
+          if ((double.tryParse(discount.text) ?? 0) > 0) Text('Discount: -${widget.currency} ${(double.tryParse(discount.text) ?? 0).toStringAsFixed(0)}'),
           Text('TOTAL: ${widget.currency} ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, color: red, fontSize: 21)),
         ]),
       ),
@@ -253,9 +264,10 @@ class _NewOrderState extends State<NewOrder> {
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
       child: SizedBox(height: 56, child: FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
-        onPressed: cart.isEmpty || served.trim().isEmpty ? null : () {
+        onPressed: cart.isEmpty || served.trim().isEmpty || ((double.tryParse(discount.text) ?? 0) > 0 && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
+          final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal);
           final order = Order(widget.no, type, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
-            served.trim(), Map.of(cart), total, widget.currency);
+            served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency);
           widget.onSave(order);
           Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: order)));
         },
@@ -322,6 +334,7 @@ class KitchenTicketPage extends StatelessWidget {
         const SizedBox(width: 12), Expanded(child: Text(e.key, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
       ]))),
       const Divider(thickness: 2),
+      if (order.discount > 0) Text('Discount: ${order.currency} ${order.discount.toStringAsFixed(0)}'),
       const Text('Send this ticket to kitchen. Customer bill is not printed at this stage.', style: TextStyle(color: Colors.black54)),
       const SizedBox(height: 20),
       FilledButton.icon(
@@ -348,6 +361,8 @@ class BillPage extends StatelessWidget {
         Expanded(child: Text('${e.key} × ${e.value}')), Text('${o.currency} ${(menu[e.key]! * e.value).toStringAsFixed(0)}'),
       ]))),
       const Divider(),
+      Text('Subtotal: ${o.currency} ${o.subtotal.toStringAsFixed(0)}'),
+      if (o.discount > 0) Text('Discount: -${o.currency} ${o.discount.toStringAsFixed(0)}'),
       Text('TOTAL: ${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: red)),
       const SizedBox(height: 20),
       const Text('Customer receipt preview. Physical printer connection will be added with printer setup.', style: TextStyle(color: Colors.black54)),
@@ -455,6 +470,9 @@ class ReportsPage extends StatelessWidget {
       ListTile(title: const Text('Orders'), trailing: Text('${orders.length}')),
       ListTile(title: const Text('Gross Sales'), trailing: Text('$currency ${sum.toStringAsFixed(0)}')),
       ListTile(title: const Text('Average Order'), trailing: Text('$currency ${(orders.isEmpty ? 0 : sum / orders.length).toStringAsFixed(0)}')),
+      const Divider(),
+      const Text('DISCOUNT AUDIT', style: TextStyle(fontWeight: FontWeight.w900)),
+      ...orders.where((o) => o.discount > 0).map((o) => ListTile(title: Text('Order #${o.no} • ${currency} ${o.discount.toStringAsFixed(0)}'), subtitle: Text('Given by: ${o.discountGivenBy}\\nCustomer: ${o.discountFor}\\nReason: ${o.discountReason}\\nHall: ${o.hall} • Taker: ${o.served}'))),
       const ListTile(title: Text('Development status'), subtitle: Text('Database, staff login, real printer drivers and cloud sync are not connected in this starter build.')),
     ]));
   }
