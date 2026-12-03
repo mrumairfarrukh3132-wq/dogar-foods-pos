@@ -26,7 +26,7 @@ class _HomeState extends State<Home>{
  const SizedBox(height:14),Row(children:[Expanded(child:_stat('TODAY ORDERS','${orders.length}')),const SizedBox(width:10),Expanded(child:_stat('TOTAL SALES','$currency ${sales.toStringAsFixed(0)}'))]),
  const SizedBox(height:18),const Text('QUICK ACTIONS',style:TextStyle(fontWeight:FontWeight.w900)),
  GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:1.5,children:[
- _tile('New Order',Icons.add_shopping_cart,()=>open(NewOrder(no:next,currency:currency,onSave:(o)=>setState(()=>{orders.insert(0,o);next++;})))),
+ _tile('New Order',Icons.add_shopping_cart,()=>open(NewOrder(no:next,currency:currency,onSave:(o){setState(() {orders.insert(0,o);next++;});}))),
  _tile('Orders',Icons.receipt_long,()=>open(OrdersPage(orders:orders))),
  _tile('Kitchen KOT',Icons.soup_kitchen,()=>open(KitchenPage(orders:orders))),
  _tile('Halls & Tables',Icons.table_restaurant,()=>open(const HallsPage()))]),
