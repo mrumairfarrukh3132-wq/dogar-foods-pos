@@ -13,14 +13,14 @@ class _HomeState extends State<Home>{
  double get sales=>orders.fold(0,(s,o)=>s+o.total);
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(restaurant,style:const TextStyle(fontWeight:FontWeight.w900))),drawer:Drawer(child:ListView(children:[
  const DrawerHeader(decoration:BoxDecoration(color:red),child:Text('DOGAR POS CONTROL PANEL',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,fontSize:20))),
- _nav(c,Icons.add_shopping_cart,'New Order',()=>open(NewOrder(no:next,currency:currency,onSave:(o)=>setState(()=>{orders.insert(0,o);next++;})))),
+ _nav(c,Icons.add_shopping_cart,'New Order',()=>open(NewOrder(no:next,currency:currency,onSave:(o){setState(() {orders.insert(0,o);next++;});}))),
  _nav(c,Icons.receipt_long,'All Orders',()=>open(OrdersPage(orders:orders))),
  _nav(c,Icons.soup_kitchen,'Kitchen KOT',()=>open(KitchenPage(orders:orders))),
  _nav(c,Icons.table_restaurant,'Halls & Tables',()=>open(const HallsPage())),
  _nav(c,Icons.restaurant_menu,'Menu & Prices',()=>open(const MenuManagementPage())),
  _nav(c,Icons.groups,'Staff & Roles',()=>open(const StaffManagementPage())),
  _nav(c,Icons.analytics,'Sales Reports',()=>open(ReportsPage(orders:orders,currency:currency))),
- _nav(c,Icons.settings,'Restaurant Settings',()async{final v=await Navigator.push<PosSettings>(c,MaterialPageRoute(builder:(_)=>PosSettingsPage(name:restaurant,currency:currency)));if(v!=null)setState(()=>{restaurant=v.name;currency=v.currency;});})
+ _nav(c,Icons.settings,'Restaurant Settings',()async{final v=await Navigator.push<PosSettings>(c,MaterialPageRoute(builder:(_)=>PosSettingsPage(name:restaurant,currency:currency)));if(v!=null)setState(() {restaurant=v.name;currency=v.currency;});})
  ])),body:ListView(padding:const EdgeInsets.all(16),children:[
  Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:red,borderRadius:BorderRadius.circular(20)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('WELCOME BACK',style:TextStyle(color:Colors.white70)),SizedBox(height:8),Text('Restaurant Dashboard',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.w900)),Text('Orders • Kitchen • Billing • Service',style:TextStyle(color:Colors.white70))])),
  const SizedBox(height:14),Row(children:[Expanded(child:_stat('TODAY ORDERS','${orders.length}')),const SizedBox(width:10),Expanded(child:_stat('TOTAL SALES','$currency ${sales.toStringAsFixed(0)}'))]),
@@ -49,7 +49,7 @@ class _NewOrderState extends State<NewOrder>{String type='Dine-in',hall=halls.fi
  TextField(controller:served,decoration:const InputDecoration(labelText:'Served By — Order Taker')),
  const SizedBox(height:10),const Text('MENU ITEMS',style:TextStyle(fontWeight:FontWeight.w900)),
  ...menu.entries.map((e)=>Card(child:ListTile(title:Text(e.key),subtitle:Text('${widget.currency} ${e.value.toStringAsFixed(0)}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[
- IconButton(onPressed:()=>setState(()=>{final n=(cart[e.key]??0)-1;if(n<=0){cart.remove(e.key);}else{cart[e.key]=n;}}),icon:const Icon(Icons.remove_circle_outline)),
+ IconButton(onPressed:()=>setState(() {final n=(cart[e.key]??0)-1;if(n<=0){cart.remove(e.key);}else{cart[e.key]=n;}}),icon:const Icon(Icons.remove_circle_outline)),
  Text('${cart[e.key]??0}'),IconButton(onPressed:()=>setState(()=>cart[e.key]=(cart[e.key]??0)+1),icon:const Icon(Icons.add_circle,color:red))])))),
  TextField(controller:discount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Discount amount')),
  Card(color:const Color(0xffffeeee),child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[
