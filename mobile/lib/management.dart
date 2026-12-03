@@ -1,5 +1,25 @@
 import 'package:flutter/material.dart';
-const posRed=Color(0xFFC62828);
+const posRed=Color(0xFFC62828);\n
+// Cashier-specific hall defaults (local prototype; persistence/auth will be connected later).
+final Map<String, Map<String, dynamic>> posStaffProfiles = {
+  'Owner — umairfarrukh3132@gmail.com': {
+    'role': 'Owner', 'defaultHall': 'Ground Floor', 'canChangeHall': true,
+  },
+};
+String posCurrentCashier = 'Owner — umairfarrukh3132@gmail.com';
+String get posCashierDefaultHall {
+  final profile = posStaffProfiles[posCurrentCashier];
+  final assigned = profile?['defaultHall'] as String?;
+  return assigned != null && posHalls.contains(assigned) ? assigned : posDefaultHall;
+}
+
+// Printer routing preferences. These store configuration only; no physical driver is connected yet.
+String posPrinterMode = 'Separate Printers';
+String posBillPrinter = 'Receipt Printer';
+String posKotPrinter = 'Kitchen Printer';
+String posPrinterConnection = 'Bluetooth';
+String get posEffectiveKotPrinter => posPrinterMode == 'Single Printer' ? posBillPrinter : posKotPrinter;
+
 
 String posRestaurantName='Dogar Foods & Sajji';
 String posRestaurantAddress='';
@@ -51,8 +71,87 @@ class _MenuManagementPageState extends State<MenuManagementPage>{
   ]))),
  ]));
 }
-class StaffManagementPage extends StatefulWidget{const StaffManagementPage({super.key});@override State<StaffManagementPage> createState()=>_StaffManagementPageState();}
-class _StaffManagementPageState extends State<StaffManagementPage>{final staff=<String>['Owner — umairfarrukh3132@gmail.com'];@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Staff & Roles')),body:ListView(children:staff.map((s)=>ListTile(leading:const Icon(Icons.person,color:posRed),title:Text(s))).toList()));}
+class StaffManagementPage extends StatefulWidget {
+  const StaffManagementPage({super.key});
+  @override State<StaffManagementPage> createState()=>_StaffManagementPageState();
+}
+class _StaffManagementPageState extends State<StaffManagementPage> {
+  Future<void> _addStaff() async {
+    final name=TextEditingController();
+    String role='Cashier';
+    String hall=posHalls.contains(posDefaultHall)?posDefaultHall:(posHalls.isNotEmpty?posHalls.first:'');
+    bool canChange=false;
+    await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setD)=>AlertDialog(
+      title:const Text('Add Staff Member'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:name,decoration:const InputDecoration(labelText:'Staff name')),
+        DropdownButtonFormField<String>(initialValue:role,decoration:const InputDecoration(labelText:'Role'),items:['Manager','Cashier','Order Taker','Kitchen'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>role=v??role)),
+        DropdownButtonFormField<String>(initialValue:hall.isEmpty?null:hall,decoration:const InputDecoration(labelText:'Assigned default hall / floor'),items:posHalls.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>hall=v??hall)),
+        CheckboxListTile(value:canChange,onChanged:(v)=>setD(()=>canChange=v??false),title:const Text('Allow cashier to change own default hall'),contentPadding:EdgeInsets.zero),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d),child:const Text('Save'))],
+    )));
+    final n=name.text.trim(); name.dispose();
+    if(n.isEmpty)return;
+    setState(()=>posStaffProfiles[n]={'role':role,'defaultHall':hall,'canChangeHall':canChange});
+  }
+  @override Widget build(BuildContext c)=>Scaffold(
+    appBar:AppBar(title:const Text('Staff, Cashiers & Floor Defaults')),
+    floatingActionButton:FloatingActionButton.extended(onPressed:_addStaff,backgroundColor:posRed,icon:const Icon(Icons.person_add),label:const Text('Add Staff')),
+    body:ListView(padding:const EdgeInsets.all(12),children:[
+      const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('Owner/Manager har cashier ka default floor assign kar sakta hai. Cashier ko apna floor badalne ki ijazat alag se di ja sakti hai. Login/authentication abhi connect nahi; current cashier selection is prototype session setting.',style:TextStyle(fontSize:13)))),
+      const Padding(padding:EdgeInsets.all(8),child:Text('CURRENT CASHIER SESSION',style:TextStyle(fontWeight:FontWeight.w900))),
+      Card(child:Padding(padding:const EdgeInsets.all(12),child:DropdownButtonFormField<String>(
+        initialValue:posStaffProfiles.containsKey(posCurrentCashier)?posCurrentCashier:posStaffProfiles.keys.first,
+        decoration:const InputDecoration(labelText:'Select active cashier for this device'),
+        items:posStaffProfiles.keys.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+        onChanged:(v){if(v!=null)setState(()=>posCurrentCashier=v);},
+      ))),
+      ...posStaffProfiles.entries.map((entry)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[const Icon(Icons.person,color:posRed),const SizedBox(width:8),Expanded(child:Text(entry.key,style:const TextStyle(fontWeight:FontWeight.w900))),if(entry.key==posCurrentCashier)const Chip(label:Text('Active'))]),
+        Text('Role: ${entry.value['role']}'),
+        DropdownButtonFormField<String>(
+          initialValue:posHalls.contains(entry.value['defaultHall'])?entry.value['defaultHall'] as String:null,
+          decoration:const InputDecoration(labelText:'Default hall / floor'),
+          items:posHalls.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
+          onChanged:(v){if(v!=null)setState(()=>entry.value['defaultHall']=v);},
+        ),
+        SwitchListTile(contentPadding:EdgeInsets.zero,value:entry.value['canChangeHall']==true,onChanged:(v)=>setState(()=>entry.value['canChangeHall']=v),title:const Text('Cashier can change own default hall')),
+        if(entry.key!= 'Owner — umairfarrukh3132@gmail.com')Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(()=>posStaffProfiles.remove(entry.key)),icon:const Icon(Icons.delete_outline),label:const Text('Remove staff'))),
+      ])))),
+    ]),
+  );
+}
+
+class PrinterRoutingPage extends StatefulWidget {
+  const PrinterRoutingPage({super.key});
+  @override State<PrinterRoutingPage> createState()=>_PrinterRoutingPageState();
+}
+class _PrinterRoutingPageState extends State<PrinterRoutingPage> {
+  final bill=TextEditingController(text:posBillPrinter);
+  final kot=TextEditingController(text:posKotPrinter);
+  @override void dispose(){bill.dispose();kot.dispose();super.dispose();}
+  void _save(){posPrinterMode=posPrinterMode;posBillPrinter=bill.text.trim().isEmpty?'Receipt Printer':bill.text.trim();posKotPrinter=kot.text.trim().isEmpty?'Kitchen Printer':kot.text.trim();ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Printer routing preferences saved on this device.')));}
+  @override Widget build(BuildContext c)=>Scaffold(
+    appBar:AppBar(title:const Text('Bill & KOT Printer Routing')),
+    body:ListView(padding:const EdgeInsets.all(16),children:[
+      const Text('PRINTER MODE',style:TextStyle(fontWeight:FontWeight.w900)),
+      RadioListTile<String>(value:'Separate Printers',groupValue:posPrinterMode,title:const Text('Separate Printers'),subtitle:const Text('Customer bill → receipt printer; Kitchen KOT → kitchen printer'),onChanged:(v)=>setState(()=>posPrinterMode=v??posPrinterMode)),
+      RadioListTile<String>(value:'Single Printer',groupValue:posPrinterMode,title:const Text('Single Printer'),subtitle:const Text('Customer bill aur Kitchen KOT dono aik printer par'),onChanged:(v)=>setState(()=>posPrinterMode=v??posPrinterMode)),
+      DropdownButtonFormField<String>(initialValue:posPrinterConnection,decoration:const InputDecoration(labelText:'Connection type'),items:['Bluetooth','Wi-Fi / LAN','USB / OTG'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>posPrinterConnection=v??posPrinterConnection)),
+      TextField(controller:bill,decoration:const InputDecoration(labelText:'Bill / Receipt printer name')),
+      if(posPrinterMode=='Separate Printers')TextField(controller:kot,decoration:const InputDecoration(labelText:'Kitchen KOT printer name')),
+      const SizedBox(height:12),
+      FilledButton.icon(onPressed:_save,icon:const Icon(Icons.save),label:const Text('Save Printer Settings')),
+      const Divider(height:28),
+      ListTile(leading:const Icon(Icons.receipt_long,color:posRed),title:Text('Customer Bill → ${posBillPrinter}')),
+      ListTile(leading:const Icon(Icons.soup_kitchen,color:posRed),title:Text('Kitchen KOT → ${posEffectiveKotPrinter}')),
+      OutlinedButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Test Print'),content:const Text('Printer profile test option is ready, lekin Bluetooth/Wi-Fi/USB physical print driver abhi integrate nahi hua. Is liye abhi paper print verify nahi ho sakta.'),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('OK'))])),icon:const Icon(Icons.print),label:const Text('Test Printer Connection')),
+      OutlinedButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(d)=>AlertDialog(title:const Text('Reprint Options'),content:const Text('Bill aur KOT ke reprint actions aglay print-driver integration ke sath physical printer par kaam karenge.'),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('OK'))])),icon:const Icon(Icons.refresh),label:const Text('Bill / KOT Reprint Options')),
+      const ListTile(leading:Icon(Icons.info_outline),title:Text('Hardware status'),subtitle:Text('Routing preferences only. Actual ESC/POS Bluetooth, Wi-Fi/LAN or USB-OTG printing is not connected yet.')),
+    ]),
+  );
+}
 
 class PosSettings{const PosSettings(this.name,this.currency,this.address,this.phone);final String name,currency,address,phone;}
 class PosSettingsPage extends StatefulWidget{const PosSettingsPage({super.key,required this.name,required this.currency,required this.address,required this.phone});final String name,currency,address,phone;@override State<PosSettingsPage> createState()=>_PosSettingsPageState();}
@@ -69,7 +168,7 @@ class _PosSettingsPageState extends State<PosSettingsPage>{
  const SizedBox(height:16),const Text('DEFAULT HALL / FLOOR',style:TextStyle(fontWeight:FontWeight.w900)),
  DropdownButtonFormField<String>(initialValue:posHalls.contains(posDefaultHall)?posDefaultHall:null,items:posHalls.map((h)=>DropdownMenuItem(value:h,child:Text(h))).toList(),onChanged:(v){if(v!=null)setState(()=>posDefaultHallByBranch[posActiveBranch]=v);},decoration:const InputDecoration(labelText:'New orders will open on this hall')),
  const SizedBox(height:12),FilledButton(onPressed:()=>Navigator.pop(c,PosSettings(name.text.trim(),currency,address.text.trim(),phone.text.trim())),child:const Text('Save Settings')),
- const ListTile(leading:Icon(Icons.print,color:posRed),title:Text('Printer setup'),subtitle:Text('Bluetooth / Wi-Fi / LAN / USB-OTG hardware integration pending')),
+ ListTile(leading:const Icon(Icons.print,color:posRed),title:const Text('Printer setup'),subtitle:const Text('Bill aur KOT ke liye separate ya single printer'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const PrinterRoutingPage()))),
  const ListTile(leading:Icon(Icons.cloud_sync,color:posRed),title:Text('Cloud & Offline Sync'),subtitle:Text('Firebase and local database integration pending'))
  ]));
 }
