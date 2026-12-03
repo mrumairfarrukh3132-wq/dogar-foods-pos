@@ -5,13 +5,13 @@ void main() => runApp(const DogarApp());
 
 const red = Color(0xFFC62828);
 List<String> get halls => posHalls;
-final Map<String, List<String>> floorOrderTakers = posOrderTakers;
+Map<String, List<String>> get floorOrderTakers => posOrderTakers;
 final Map<String, double> menu = posMenu;
 
 class Order {
-  Order(this.no, this.type, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency);
+  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency);
   final int no;
-  final String type, hall, table, served, currency;
+  final String type, branch, hall, table, served, currency;
   final Map<String, int> items;
   double subtotal, discount;
   String discountGivenBy, discountFor, discountReason;
@@ -62,7 +62,7 @@ class _HomeState extends State<Home> {
   void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
     Order? running;
     for (final current in orders) {
-      if (o.type == 'Dine-in' && !current.completed && current.type == o.type && current.hall == o.hall && current.table == o.table && current.served == o.served) { running = current; break; }
+      if (o.type == 'Dine-in' && !current.completed && current.type == o.type && current.branch == o.branch && current.hall == o.hall && current.table == o.table && current.served == o.served) { running = current; break; }
     }
     setState(() {
       if (running != null) { running.mergeItems(o); }
@@ -283,7 +283,7 @@ class _NewOrderState extends State<NewOrder> {
         style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
         onPressed: cart.isEmpty || served.trim().isEmpty || ((double.tryParse(discount.text) ?? 0) > 0 && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
           final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal).toDouble();
-          final order = Order(widget.no, type, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
+          final order = Order(widget.no, type, posActiveBranch, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
             served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency);
           final savedOrder = widget.onSave(order);
           Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: savedOrder)));
@@ -346,7 +346,7 @@ class KitchenTicketPage extends StatelessWidget {
       if (posRestaurantPhone.isNotEmpty) Center(child: Text(posRestaurantPhone)),
       const Center(child: Text('KITCHEN ORDER TICKET', style: TextStyle(fontWeight: FontWeight.bold, color: red))),
       const Divider(thickness: 2),
-      Text('KOT #${order.no}\nType: ${order.type}\nHall: ${order.hall}\nTable: ${order.table}\nServed By: ${order.served}', style: const TextStyle(fontSize: 16, height: 1.6)),
+      Text('KOT #${order.no}\nBranch: ${order.branch}\nType: ${order.type}\nHall: ${order.hall}\nTable: ${order.table}\nServed By: ${order.served}', style: const TextStyle(fontSize: 16, height: 1.6)),
       const Divider(),
       ...order.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [
         Text('${e.value} ×', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
@@ -376,7 +376,7 @@ class BillPage extends StatelessWidget {
       if (posRestaurantPhone.isNotEmpty) Center(child: Text(posRestaurantPhone)),
       const Center(child: Text('CUSTOMER RECEIPT')),
       const Divider(thickness: 2),
-      Text('Order #${o.no}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nServed By: ${o.served}', style: const TextStyle(height: 1.6)),
+      Text('Order #${o.no}\nBranch: ${o.branch}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nServed By: ${o.served}', style: const TextStyle(height: 1.6)),
       const Divider(),
       ...o.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
         Expanded(child: Text('${e.key} × ${e.value}')), Text('${o.currency} ${(menu[e.key]! * e.value).toStringAsFixed(0)}'),
@@ -414,7 +414,7 @@ class _CompleteOrdersPageState extends State<CompleteOrdersPage> {
         Padding(padding: const EdgeInsets.all(8), child: Text('${g.key} • ${g.value.length} pending', style: const TextStyle(color: Color(0xffc62828), fontWeight: FontWeight.w900))),
         ...g.value.map((o) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('KOT #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
-          Text('Hall: ${o.hall} • Table: ${o.table}'),
+          Text('Branch: ${o.branch} • Hall: ${o.hall} • Table: ${o.table}'),
           Text('Order Taker: ${o.served}'),
           const Divider(),
           ...o.items.entries.map((e) => Text('${e.value} × ${e.key}')),
