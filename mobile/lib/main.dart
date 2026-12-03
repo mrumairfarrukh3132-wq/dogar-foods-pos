@@ -294,7 +294,6 @@ class _HomeState extends State<Home> {
           _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
           _nav(Icons.badge, 'Floors & Cashier Logins', () => open(const FloorCashierAccountsPage())),
           _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
-          _nav(Icons.groups, 'Staff & Roles', () => open(const StaffManagementPage())),
           _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
         ],
         _nav(Icons.logout, 'Sign Out', () { FirebaseAuth.instance.signOut(); }),
@@ -717,12 +716,25 @@ class _HallsPageState extends State<HallsPage> {
   }
   Future<void> _renameHall(String old) async {
     final n = await _nameDialog('Rename Hall / Floor', old);
-    if (n != null && n.isNotEmpty && n != old && !posHalls.contains(n)) setState(() {
-      final i = posHalls.indexOf(old); posHalls[i] = n;
-      posTables[n] = posTables.remove(old) ?? <String>[];
-      posOrderTakers[n] = posOrderTakers.remove(old) ?? <String>[];
-      if (posDefaultHallByBranch[posActiveBranch] == old) posDefaultHallByBranch[posActiveBranch] = n;
+    if (n != null && n.isNotEmpty && n != old && !posHalls.contains(n)) {
+      setState(() {
+        final i = posHalls.indexOf(old); posHalls[i] = n;
+        posTables[n] = posTables.remove(old) ?? <String>[];
+        posOrderTakers[n] = posOrderTakers.remove(old) ?? <String>[];
+        if (posDefaultHallByBranch[posActiveBranch] == old) posDefaultHallByBranch[posActiveBranch] = n;
+      });
+      await FloorCashierAccounts.renameFloor(old, n);
+    }
+  }
+  Future<void> _deleteHall(String hall) async {
+    if (posHalls.length < 2) return;
+    setState(() {
+      posHalls.remove(hall);
+      posTables.remove(hall);
+      posOrderTakers.remove(hall);
+      if (posDefaultHallByBranch[posActiveBranch] == hall) posDefaultHallByBranch[posActiveBranch] = posHalls.first;
     });
+    await FloorCashierAccounts.remove(hall);
   }
   Future<void> _addTable(String hall) async {
     final n = await _nameDialog('Add Table');
@@ -749,9 +761,7 @@ class _HallsPageState extends State<HallsPage> {
       child: ExpansionTile(
         key: ValueKey(h), leading: const Icon(Icons.apartment, color: red), title: Text(h, style: const TextStyle(fontWeight: FontWeight.w900)),
         subtitle: Text('${posTables[h]?.length ?? 0} tables • ${posOrderTakers[h]?.length ?? 0} order takers'),
-        trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'rename') _renameHall(h); if (v == 'delete') setState(() {
-          if (posHalls.length > 1) { posHalls.remove(h); posTables.remove(h); posOrderTakers.remove(h); if (posDefaultHallByBranch[posActiveBranch] == h) posDefaultHallByBranch[posActiveBranch] = posHalls.first; }
-        }); }, itemBuilder: (_) => const [PopupMenuItem(value: 'rename', child: Text('Rename')), PopupMenuItem(value: 'delete', child: Text('Remove'))]),
+        trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'rename') _renameHall(h); if (v == 'delete') _deleteHall(h); }, itemBuilder: (_) => const [PopupMenuItem(value: 'rename', child: Text('Rename')), PopupMenuItem(value: 'delete', child: Text('Remove'))]),
         children: [
           ...((posTables[h] ?? <String>[]).map((t) => ListTile(
             dense: true, leading: const Icon(Icons.table_restaurant), title: Text(t),
