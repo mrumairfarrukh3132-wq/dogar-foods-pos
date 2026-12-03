@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'management.dart';
+import 'floor_accounts.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -81,11 +82,24 @@ class AuthGate extends StatelessWidget {
       }
       final user = snapshot.data;
       if (user == null) return const LoginPage();
-      final matched = posStaffProfiles.entries.where((entry) =>
-        (entry.value['email'] as String? ?? '').toLowerCase() == (user.email ?? '').toLowerCase()).toList();
-      if (matched.isEmpty) return const AccessDeniedPage();
-      posCurrentCashier = matched.first.key;
-      return const Home();
+      if ((user.email ?? '').toLowerCase() == posOwnerEmail) {
+        posCurrentCashier = 'Owner — $posOwnerEmail';
+        return const Home();
+      }
+      return FutureBuilder<Map<String, Map<String, String>>>(
+        future: FloorCashierAccounts.load(),
+        builder: (context, accountsSnapshot) {
+          if (accountsSnapshot.connectionState != ConnectionState.done) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator(color: red)));
+          }
+          final matched = posStaffProfiles.entries.where((entry) =>
+            (entry.value['email'] as String? ?? '').toLowerCase() == (user.email ?? '').toLowerCase() &&
+            entry.value['role'] == 'Cashier').toList();
+          if (matched.isEmpty) return const AccessDeniedPage();
+          posCurrentCashier = matched.first.key;
+          return const Home();
+        },
+      );
     },
   );
 }
@@ -155,8 +169,12 @@ class _LoginPageState extends State<LoginPage> {
     }
     setState(() => busy = true);
     try {
+      final loginEmail = await FloorCashierAccounts.resolveLoginEmail(email.text);
+      if (loginEmail == null) {
+        throw FirebaseAuthException(code: 'user-not-found', message: 'Username nahi mila. Owner se cashier account banwayein.');
+      }
       await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email.text.trim(), password: password.text,
+        email: loginEmail, password: password.text,
       );
     } on FirebaseAuthException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_message(e))));
@@ -203,10 +221,10 @@ class _LoginPageState extends State<LoginPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Text('Welcome Back', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
               const SizedBox(height: 5),
-              const Text('Apne registered email se sign in karein.'),
+              const Text('Owner email ya apna floor cashier username use karein.'),
               const SizedBox(height: 20),
               TextField(controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username, AutofillHints.email],
-                decoration: const InputDecoration(labelText: 'Email Address', prefixIcon: Icon(Icons.email_outlined))),
+                decoration: const InputDecoration(labelText: 'Owner Email / Cashier Username', prefixIcon: Icon(Icons.email_outlined))),
               const SizedBox(height: 12),
               TextField(controller: password, obscureText: hidePassword, autofillHints: const [AutofillHints.password],
                 onSubmitted: (_) => _signIn(),
@@ -271,11 +289,14 @@ class _HomeState extends State<Home> {
           child: Text('DOGAR POS\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
         )),
         _nav(Icons.add_shopping_cart, 'New Order', newOrder),
-        _nav(Icons.store, 'Branches', () => open(const BranchManagementPage())),
-        _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
-        _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
-        _nav(Icons.groups, 'Staff & Roles', () => open(const StaffManagementPage())),
-        _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
+        if (posCurrentCashier.startsWith('Owner')) ...[
+          _nav(Icons.store, 'Branches', () => open(const BranchManagementPage())),
+          _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
+          _nav(Icons.badge, 'Floors & Cashier Logins', () => open(const FloorCashierAccountsPage())),
+          _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
+          _nav(Icons.groups, 'Staff & Roles', () => open(const StaffManagementPage())),
+          _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
+        ],
         _nav(Icons.logout, 'Sign Out', () { FirebaseAuth.instance.signOut(); }),
         _nav(Icons.settings, 'Restaurant Settings', () async {
           final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
@@ -691,11 +712,8 @@ class _HallsPageState extends State<HallsPage> {
     c.dispose(); return result;
   }
   Future<void> _addHall() async {
-    final n = await _nameDialog('Add Hall / Floor');
-    if (n != null && n.isNotEmpty && !posHalls.contains(n)) setState(() {
-      posHalls.add(n); posTables[n] = <String>[]; posOrderTakers[n] = <String>[];
-      if ((posDefaultHallByBranch[posActiveBranch] ?? '').isEmpty) posDefaultHallByBranch[posActiveBranch] = n;
-    });
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const FloorCashierAccountsPage()));
+    if (mounted) setState(() {});
   }
   Future<void> _renameHall(String old) async {
     final n = await _nameDialog('Rename Hall / Floor', old);
