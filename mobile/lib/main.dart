@@ -1,66 +1,392 @@
 import 'package:flutter/material.dart';
 import 'management.dart';
-void main()=>runApp(const DogarApp());
-const red=Color(0xFFC62828);
-const halls=['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating'];
-const menu=<String,double>{'Chicken Sajji':1250,'Half Sajji':700,'Chicken Karahi':1800,'Mutton Karahi':3200,'Seekh Kabab':350,'Chicken Tikka':450,'Roghni Naan':80,'Cold Drink':100,'Raita':120};
-class Order { Order(this.no,this.type,this.hall,this.table,this.served,this.items,this.total,this.currency); final int no; final String type,hall,table,served,currency; final Map<String,int> items; final double total; }
-class DogarApp extends StatelessWidget {const DogarApp({super.key}); @override Widget build(BuildContext c)=>MaterialApp(title:'Dogar Foods & Sajji POS',debugShowCheckedModeBanner:false,theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:red),scaffoldBackgroundColor:const Color(0xfff7f7f8)),home:const Home());}
-class Home extends StatefulWidget {const Home({super.key}); @override State<Home> createState()=>_HomeState();}
-class _HomeState extends State<Home>{
- final orders=<Order>[]; int next=1001; String currency='PKR',restaurant='Dogar Foods & Sajji';
- void open(Widget w)=>Navigator.push(context,MaterialPageRoute(builder:(_)=>w));
- double get sales=>orders.fold(0,(s,o)=>s+o.total);
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(restaurant,style:const TextStyle(fontWeight:FontWeight.w900))),drawer:Drawer(child:ListView(children:[
- const DrawerHeader(decoration:BoxDecoration(color:red),child:Text('DOGAR POS CONTROL PANEL',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w900,fontSize:20))),
- _nav(c,Icons.add_shopping_cart,'New Order',()=>open(NewOrder(no:next,currency:currency,onSave:(o){setState(() {orders.insert(0,o);next++;});}))),
- _nav(c,Icons.receipt_long,'All Orders',()=>open(OrdersPage(orders:orders))),
- _nav(c,Icons.soup_kitchen,'Kitchen KOT',()=>open(KitchenPage(orders:orders))),
- _nav(c,Icons.table_restaurant,'Halls & Tables',()=>open(const HallsPage())),
- _nav(c,Icons.restaurant_menu,'Menu & Prices',()=>open(const MenuManagementPage())),
- _nav(c,Icons.groups,'Staff & Roles',()=>open(const StaffManagementPage())),
- _nav(c,Icons.analytics,'Sales Reports',()=>open(ReportsPage(orders:orders,currency:currency))),
- _nav(c,Icons.settings,'Restaurant Settings',()async{final v=await Navigator.push<PosSettings>(c,MaterialPageRoute(builder:(_)=>PosSettingsPage(name:restaurant,currency:currency)));if(v!=null)setState(() {restaurant=v.name;currency=v.currency;});})
- ])),body:ListView(padding:const EdgeInsets.all(16),children:[
- Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:red,borderRadius:BorderRadius.circular(20)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('WELCOME BACK',style:TextStyle(color:Colors.white70)),SizedBox(height:8),Text('Restaurant Dashboard',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.w900)),Text('Orders • Kitchen • Billing • Service',style:TextStyle(color:Colors.white70))])),
- const SizedBox(height:14),Row(children:[Expanded(child:_stat('TODAY ORDERS','${orders.length}')),const SizedBox(width:10),Expanded(child:_stat('TOTAL SALES','$currency ${sales.toStringAsFixed(0)}'))]),
- const SizedBox(height:18),const Text('QUICK ACTIONS',style:TextStyle(fontWeight:FontWeight.w900)),
- GridView.count(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),crossAxisCount:2,childAspectRatio:1.5,children:[
- _tile('New Order',Icons.add_shopping_cart,()=>open(NewOrder(no:next,currency:currency,onSave:(o){setState(() {orders.insert(0,o);next++;});}))),
- _tile('Orders',Icons.receipt_long,()=>open(OrdersPage(orders:orders))),
- _tile('Kitchen KOT',Icons.soup_kitchen,()=>open(KitchenPage(orders:orders))),
- _tile('Halls & Tables',Icons.table_restaurant,()=>open(const HallsPage()))]),
- const Text('MANAGEMENT',style:TextStyle(fontWeight:FontWeight.w900)),
- ListTile(leading:const Icon(Icons.restaurant_menu,color:red),title:const Text('Menu & Prices'),onTap:()=>open(const MenuManagementPage())),
- ListTile(leading:const Icon(Icons.groups,color:red),title:const Text('Staff & Roles'),onTap:()=>open(const StaffManagementPage())),
- ListTile(leading:const Icon(Icons.analytics,color:red),title:const Text('Sales Reports'),onTap:()=>open(ReportsPage(orders:orders,currency:currency)))
- ]));
+
+void main() => runApp(const DogarApp());
+
+const red = Color(0xFFC62828);
+const halls = ['Ground Floor', 'Basement Hall', 'Rooftop', '1st Floor', '2nd Floor', 'Outdoor Seating'];
+const menu = <String, double>{
+  'Chicken Sajji': 1250, 'Half Sajji': 700, 'Chicken Karahi': 1800,
+  'Mutton Karahi': 3200, 'Seekh Kabab': 350, 'Chicken Tikka': 450,
+  'Roghni Naan': 80, 'Cold Drink': 100, 'Raita': 120,
+};
+
+class Order {
+  Order(this.no, this.type, this.hall, this.table, this.served, this.items, this.total, this.currency);
+  final int no;
+  final String type, hall, table, served, currency;
+  final Map<String, int> items;
+  final double total;
 }
-Widget _nav(BuildContext c,IconData i,String t,VoidCallback f)=>ListTile(leading:Icon(i,color:red),title:Text(t),onTap:(){Navigator.pop(c);f();});
-Widget _stat(String t,String v)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(v,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:20)),Text(t,style:const TextStyle(fontSize:10))])));
-Widget _tile(String t,IconData i,VoidCallback f)=>Card(child:InkWell(onTap:f,child:Padding(padding:const EdgeInsets.all(14),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(i,color:red,size:28),Text(t,style:const TextStyle(fontWeight:FontWeight.bold))]))));
-class NewOrder extends StatefulWidget {const NewOrder({super.key,required this.no,required this.currency,required this.onSave});final int no;final String currency;final ValueChanged<Order> onSave;@override State<NewOrder> createState()=>_NewOrderState();}
-class _NewOrderState extends State<NewOrder>{String type='Dine-in',hall=halls.first,table='Table 1';final served=TextEditingController(),discount=TextEditingController(text:'0');final cart=<String,int>{};double get subtotal=>cart.entries.fold(0,(s,e)=>s+menu[e.key]!*e.value);@override void dispose(){served.dispose();discount.dispose();super.dispose();}
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text('New Order #${widget.no}')),body:ListView(padding:const EdgeInsets.all(14),children:[
- DropdownButtonFormField<String>(initialValue:type,decoration:const InputDecoration(labelText:'Order Type'),items:['Dine-in','Takeaway','Delivery','Online'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>type=v??type)),
- if(type=='Dine-in')...[
- DropdownButtonFormField<String>(initialValue:hall,decoration:const InputDecoration(labelText:'Hall / Floor'),items:halls.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>hall=v??hall)),
- DropdownButtonFormField<String>(initialValue:table,decoration:const InputDecoration(labelText:'Table'),items:List.generate(30,(i)=>'Table ${i+1}').map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>table=v??table))],
- TextField(controller:served,decoration:const InputDecoration(labelText:'Served By — Order Taker')),
- const SizedBox(height:10),const Text('MENU ITEMS',style:TextStyle(fontWeight:FontWeight.w900)),
- ...menu.entries.map((e)=>Card(child:ListTile(title:Text(e.key),subtitle:Text('${widget.currency} ${e.value.toStringAsFixed(0)}'),trailing:Row(mainAxisSize:MainAxisSize.min,children:[
- IconButton(onPressed:()=>setState(() {final n=(cart[e.key]??0)-1;if(n<=0){cart.remove(e.key);}else{cart[e.key]=n;}}),icon:const Icon(Icons.remove_circle_outline)),
- Text('${cart[e.key]??0}'),IconButton(onPressed:()=>setState(()=>cart[e.key]=(cart[e.key]??0)+1),icon:const Icon(Icons.add_circle,color:red))])))),
- TextField(controller:discount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Discount amount')),
- Card(color:const Color(0xffffeeee),child:Padding(padding:const EdgeInsets.all(14),child:Column(children:[
- const Text('ITEMIZED BILL SUMMARY',style:TextStyle(fontWeight:FontWeight.w900)),
- ...cart.entries.map((e)=>Row(children:[Expanded(child:Text('${e.key} × ${e.value}')),Text('${widget.currency} ${(menu[e.key]!*e.value).toStringAsFixed(0)}')])),
- Text('Subtotal: ${widget.currency} ${subtotal.toStringAsFixed(0)}'),
- Text('Total: ${widget.currency} ${(subtotal-(double.tryParse(discount.text)??0)).clamp(0,subtotal).toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.w900,color:red,fontSize:20))]))),
- FilledButton(onPressed:cart.isEmpty||served.text.trim().isEmpty?null:(){final d=(double.tryParse(discount.text)??0).clamp(0,subtotal);widget.onSave(Order(widget.no,type,type=='Dine-in'?hall:'—',type=='Dine-in'?table:'—',served.text.trim(),Map.of(cart),subtotal-d,widget.currency));Navigator.pop(c);},child:const Text('SAVE ORDER & GENERATE BILL'))
- ]));}
-class OrdersPage extends StatelessWidget {const OrdersPage({super.key,required this.orders});final List<Order> orders;@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('All Orders')),body:ListView(children:orders.map((o)=>ListTile(title:Text('#${o.no} • ${o.type} • ${o.currency} ${o.total.toStringAsFixed(0)}'),subtitle:Text('Served By: ${o.served}\n${o.hall} / ${o.table}'),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>BillPage(o))))).toList()));}
-class BillPage extends StatelessWidget {const BillPage(this.o,{super.key});final Order o;@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text('Customer Bill #${o.no}')),body:ListView(padding:const EdgeInsets.all(18),children:[const Center(child:Text('DOGAR FOODS & SAJJI',style:TextStyle(fontWeight:FontWeight.w900,fontSize:20))),const Center(child:Text('CUSTOMER RECEIPT')),const Divider(),Text('Order #${o.no}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nServed By: ${o.served}'),const Divider(),...o.items.entries.map((e)=>Row(children:[Expanded(child:Text('${e.key} × ${e.value}')),Text('${o.currency} ${(menu[e.key]!*e.value).toStringAsFixed(0)}')])),const Divider(),Text('TOTAL: ${o.currency} ${o.total.toStringAsFixed(0)}',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:20,color:red))]));}
-class KitchenPage extends StatelessWidget {const KitchenPage({super.key,required this.orders});final List<Order> orders;@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Kitchen KOT Queue')),body:ListView(children:orders.map((o)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('KOT #${o.no} • ${o.type}',style:const TextStyle(color:red,fontWeight:FontWeight.w900,fontSize:18)),Text('${o.hall} / ${o.table} • Served By: ${o.served}'),const Divider(),...o.items.entries.map((e)=>Text('${e.value} × ${e.key}',style:const TextStyle(fontSize:17,fontWeight:FontWeight.bold)))])))).toList()));}
-class HallsPage extends StatelessWidget {const HallsPage({super.key});@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Halls & Tables')),body:ListView(children:halls.map((h)=>ListTile(leading:const Icon(Icons.table_restaurant,color:red),title:Text(h),subtitle:const Text('30 starter tables'))).toList()));}
-class ReportsPage extends StatelessWidget {const ReportsPage({super.key,required this.orders,required this.currency});final List<Order> orders;final String currency;@override Widget build(BuildContext c){final s=orders.fold<double>(0,(v,o)=>v+o.total);return Scaffold(appBar:AppBar(title:const Text('Sales Reports')),body:ListView(children:[ListTile(title:const Text('Orders'),trailing:Text('${orders.length}')),ListTile(title:const Text('Gross Sales'),trailing:Text('$currency ${s.toStringAsFixed(0)}')),ListTile(title:const Text('Average Order'),trailing:Text('$currency ${(orders.isEmpty?0:s/orders.length).toStringAsFixed(0)}')),const ListTile(title:Text('Note'),subtitle:Text('This starter build stores orders in memory only. Database, login, cloud sync and offline storage are not yet connected.'))]));}}
+
+class DogarApp extends StatelessWidget {
+  const DogarApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Dogar Foods & Sajji POS',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: red),
+      scaffoldBackgroundColor: const Color(0xfff7f7f8),
+      appBarTheme: const AppBarTheme(centerTitle: false, backgroundColor: Colors.white, elevation: 0),
+      cardTheme: CardThemeData(elevation: 1, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+    ),
+    home: const Home(),
+  );
+}
+
+class Home extends StatefulWidget {
+  const Home({super.key});
+  @override State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  final orders = <Order>[];
+  int next = 1001, tab = 0;
+  String currency = 'PKR', restaurant = 'Dogar Foods & Sajji';
+  double get sales => orders.fold(0, (s, o) => s + o.total);
+
+  void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
+    setState(() { orders.insert(0, o); next++; });
+  }));
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = <Widget>[
+      _dashboard(),
+      OrdersPage(orders: orders),
+      KitchenPage(orders: orders),
+      ReportsPage(orders: orders, currency: currency),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: Text(restaurant, style: const TextStyle(fontWeight: FontWeight.w900))),
+      drawer: Drawer(child: ListView(children: [
+        const DrawerHeader(decoration: BoxDecoration(color: red), child: Align(
+          alignment: Alignment.bottomLeft,
+          child: Text('DOGAR POS\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
+        )),
+        _nav(Icons.add_shopping_cart, 'New Order', newOrder),
+        _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
+        _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
+        _nav(Icons.groups, 'Staff & Roles', () => open(const StaffManagementPage())),
+        _nav(Icons.settings, 'Restaurant Settings', () async {
+          final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
+            builder: (_) => PosSettingsPage(name: restaurant, currency: currency)));
+          if (v != null) setState(() { restaurant = v.name; currency = v.currency; });
+        }),
+      ])),
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation, child: SlideTransition(
+            position: Tween<Offset>(begin: const Offset(.025, 0), end: Offset.zero).animate(animation), child: child)),
+        child: KeyedSubtree(key: ValueKey(tab), child: pages[tab]),
+      ),
+      floatingActionButton: tab == 0 ? FloatingActionButton.extended(
+        backgroundColor: red, foregroundColor: Colors.white, onPressed: newOrder,
+        icon: const Icon(Icons.add), label: const Text('New Order', style: TextStyle(fontWeight: FontWeight.bold)),
+      ) : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (v) => setState(() => tab = v),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
+          NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
+          NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Reports'),
+        ],
+      ),
+    );
+  }
+
+  Widget _nav(IconData icon, String title, VoidCallback action) => ListTile(
+    leading: Icon(icon, color: red), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+    onTap: () { Navigator.pop(context); action(); },
+  );
+
+  Widget _dashboard() => ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 100), children: [
+    Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xffb71c1c), Color(0xffe53935)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [BoxShadow(color: red.withValues(alpha: .22), blurRadius: 18, offset: const Offset(0, 8))],
+      ),
+      child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('WELCOME BACK', style: TextStyle(color: Colors.white70, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
+        SizedBox(height: 9), Text('Restaurant Dashboard', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
+        SizedBox(height: 5), Text('Orders • Kitchen • Billing • Service', style: TextStyle(color: Colors.white70)),
+      ]),
+    ),
+    const SizedBox(height: 16),
+    Row(children: [
+      Expanded(child: _stat('TODAY ORDERS', '${orders.length}', Icons.receipt_long)),
+      const SizedBox(width: 10),
+      Expanded(child: _stat('TOTAL SALES', '$currency ${sales.toStringAsFixed(0)}', Icons.payments)),
+    ]),
+    const SizedBox(height: 22),
+    const Text('QUICK ACTIONS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+    const SizedBox(height: 10),
+    GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, childAspectRatio: 1.42, mainAxisSpacing: 10, crossAxisSpacing: 10, children: [
+      _tile('Create Order', Icons.add_shopping_cart, newOrder),
+      _tile('All Orders', Icons.receipt_long, () => setState(() => tab = 1)),
+      _tile('Kitchen KOT', Icons.soup_kitchen, () => setState(() => tab = 2)),
+      _tile('Halls & Tables', Icons.table_restaurant, () => open(const HallsPage())),
+    ]),
+    const SizedBox(height: 12),
+    const Text('MANAGEMENT', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+    ListTile(leading: const Icon(Icons.restaurant_menu, color: red), title: const Text('Menu & Prices'), trailing: const Icon(Icons.chevron_right), onTap: () => open(const MenuManagementPage())),
+    ListTile(leading: const Icon(Icons.groups, color: red), title: const Text('Staff & Roles'), trailing: const Icon(Icons.chevron_right), onTap: () => open(const StaffManagementPage())),
+  ]);
+
+  Widget _stat(String label, String value, IconData icon) => Container(
+    padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, color: red), const SizedBox(height: 9),
+      Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+      Text(label, style: const TextStyle(fontSize: 10, color: Colors.black54, fontWeight: FontWeight.bold)),
+    ]),
+  );
+
+  Widget _tile(String label, IconData icon, VoidCallback action) => Material(
+    color: Colors.white, borderRadius: BorderRadius.circular(20),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20), onTap: action,
+      child: Padding(padding: const EdgeInsets.all(15), child: Column(
+        mainAxisAlignment: MainAxisAlignment.center, children: [
+          Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: red.withValues(alpha: .09), shape: BoxShape.circle), child: Icon(icon, color: red, size: 27)),
+          const SizedBox(height: 9), Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+        ],
+      )),
+    ),
+  );
+}
+
+class NewOrder extends StatefulWidget {
+  const NewOrder({super.key, required this.no, required this.currency, required this.onSave});
+  final int no;
+  final String currency;
+  final ValueChanged<Order> onSave;
+  @override State<NewOrder> createState() => _NewOrderState();
+}
+
+class _NewOrderState extends State<NewOrder> {
+  String type = 'Dine-in', hall = halls.first, table = 'Table 1';
+  final served = TextEditingController(), discount = TextEditingController(text: '0');
+  final cart = <String, int>{};
+  double get subtotal => cart.entries.fold(0, (s, e) => s + menu[e.key]! * e.value);
+  double get total => (subtotal - (double.tryParse(discount.text) ?? 0)).clamp(0, subtotal);
+  @override void dispose() { served.dispose(); discount.dispose(); super.dispose(); }
+
+  Widget _selector(String label, String value, List<String> options, ValueChanged<String?> change, IconData icon) =>
+    AnimatedContainer(
+      duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: red.withValues(alpha: .16))),
+      child: DropdownButtonFormField<String>(
+        initialValue: value, isExpanded: true, icon: const Icon(Icons.keyboard_arrow_down_rounded, color: red, size: 28),
+        decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon, color: red), border: InputBorder.none),
+        items: options.map((v) => DropdownMenuItem(value: v, child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)))).toList(),
+        onChanged: change,
+      ),
+    );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('New Order #${widget.no}', style: const TextStyle(fontWeight: FontWeight.w900))),
+    body: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 120), children: [
+      _selector('Order Type', type, ['Dine-in', 'Takeaway', 'Delivery', 'Online'], (v) => setState(() => type = v ?? type), Icons.storefront),
+      AnimatedSwitcher(duration: const Duration(milliseconds: 240), child: type == 'Dine-in'
+        ? Column(key: const ValueKey('dine'), children: [
+            _selector('Hall / Floor', hall, halls, (v) => setState(() => hall = v ?? hall), Icons.apartment),
+            _selector('Table', table, List.generate(30, (i) => 'Table ${i + 1}'), (v) => setState(() => table = v ?? table), Icons.table_restaurant),
+          ])
+        : const SizedBox.shrink(key: ValueKey('other'))),
+      TextField(controller: served, decoration: InputDecoration(
+        labelText: 'Served By — Order Taker', prefixIcon: const Icon(Icons.badge_outlined, color: red),
+        filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(17), borderSide: BorderSide.none))),
+      const SizedBox(height: 20),
+      const Text('SELECT MENU ITEMS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+      const SizedBox(height: 8),
+      ...menu.entries.map((e) => AnimatedContainer(
+        duration: const Duration(milliseconds: 180), margin: const EdgeInsets.only(bottom: 7),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+        child: ListTile(
+          title: Text(e.key, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text('${widget.currency} ${e.value.toStringAsFixed(0)}'),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(onPressed: () => setState(() { final n = (cart[e.key] ?? 0) - 1; if (n <= 0) { cart.remove(e.key); } else { cart[e.key] = n; } }), icon: const Icon(Icons.remove_circle_outline, color: red)),
+            AnimatedSwitcher(duration: const Duration(milliseconds: 150), child: Text('${cart[e.key] ?? 0}', key: ValueKey(cart[e.key] ?? 0), style: const TextStyle(fontWeight: FontWeight.w900))),
+            IconButton(onPressed: () => setState(() => cart[e.key] = (cart[e.key] ?? 0) + 1), icon: const Icon(Icons.add_circle, color: red)),
+          ]),
+        ),
+      )),
+      TextField(controller: discount, keyboardType: TextInputType.number,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(labelText: 'Discount amount', prefixIcon: const Icon(Icons.discount_outlined, color: red),
+          filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none))),
+      const SizedBox(height: 12),
+      AnimatedContainer(duration: const Duration(milliseconds: 220), padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: const Color(0xffffeeee), borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('ORDER SUMMARY', style: TextStyle(fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          ...cart.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
+            Expanded(child: Text('${e.key} × ${e.value}')), Text('${widget.currency} ${(menu[e.key]! * e.value).toStringAsFixed(0)}'),
+          ]))),
+          const Divider(),
+          Text('Subtotal: ${widget.currency} ${subtotal.toStringAsFixed(0)}'),
+          Text('TOTAL: ${widget.currency} ${total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, color: red, fontSize: 21)),
+        ]),
+      ),
+    ]),
+    bottomNavigationBar: SafeArea(child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
+      child: SizedBox(height: 56, child: FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
+        onPressed: cart.isEmpty || served.text.trim().isEmpty ? null : () {
+          final order = Order(widget.no, type, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
+            served.text.trim(), Map.of(cart), total, widget.currency);
+          widget.onSave(order);
+          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: order)));
+        },
+        icon: const Icon(Icons.soup_kitchen), label: const Text('SEND ORDER TO KITCHEN • KOT', style: TextStyle(fontWeight: FontWeight.w900)),
+      )),
+    )),
+  );
+}
+
+class OrdersPage extends StatelessWidget {
+  const OrdersPage({super.key, required this.orders});
+  final List<Order> orders;
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('All Orders')),
+    body: orders.isEmpty ? const Center(child: Text('No orders yet')) : ListView.builder(
+      padding: const EdgeInsets.all(12), itemCount: orders.length,
+      itemBuilder: (context, i) { final o = orders[i]; return Card(child: ListTile(
+        leading: CircleAvatar(backgroundColor: red.withValues(alpha: .1), child: const Icon(Icons.receipt_long, color: red)),
+        title: Text('#${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
+        subtitle: Text('${o.hall} / ${o.table} • Served By: ${o.served}'),
+        trailing: Text('${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrderCompletionPage(order: o))),
+      )); },
+    ),
+  );
+}
+
+class OrderCompletionPage extends StatelessWidget {
+  const OrderCompletionPage({super.key, required this.order});
+  final Order order;
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('Complete Order #${order.no}')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      const Icon(Icons.check_circle_outline, color: red, size: 64),
+      const Center(child: Text('ORDER READY TO COMPLETE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18))),
+      const SizedBox(height: 18),
+      ...order.items.entries.map((e) => ListTile(title: Text(e.key), trailing: Text('× ${e.value}'))),
+      const Divider(),
+      Text('Total: ${order.currency} ${order.total.toStringAsFixed(0)}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: red)),
+      const SizedBox(height: 20),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(54)),
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BillPage(order))),
+        icon: const Icon(Icons.receipt), label: const Text('COMPLETE ORDER & CUSTOMER BILL'),
+      ),
+      const Text('Customer bill is generated only at order completion.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+    ]),
+  );
+}
+
+class KitchenTicketPage extends StatelessWidget {
+  const KitchenTicketPage({super.key, required this.order});
+  final Order order;
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('Kitchen KOT #${order.no}')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      const Center(child: Text('DOGAR FOODS & SAJJI', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
+      const Center(child: Text('KITCHEN ORDER TICKET', style: TextStyle(fontWeight: FontWeight.bold, color: red))),
+      const Divider(thickness: 2),
+      Text('KOT #${order.no}\nType: ${order.type}\nHall: ${order.hall}\nTable: ${order.table}\nServed By: ${order.served}', style: const TextStyle(fontSize: 16, height: 1.6)),
+      const Divider(),
+      ...order.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [
+        Text('${e.value} ×', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
+        const SizedBox(width: 12), Expanded(child: Text(e.key, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+      ]))),
+      const Divider(thickness: 2),
+      const Text('Send this ticket to kitchen. Customer bill is not printed at this stage.', style: TextStyle(color: Colors.black54)),
+      const SizedBox(height: 20),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52)),
+        onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+        icon: const Icon(Icons.check), label: const Text('KOT SENT • BACK TO POS'),
+      ),
+    ]),
+  );
+}
+
+class BillPage extends StatelessWidget {
+  const BillPage(this.o, {super.key});
+  final Order o;
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('Customer Bill #${o.no}')),
+    body: ListView(padding: const EdgeInsets.all(18), children: [
+      const Center(child: Text('DOGAR FOODS & SAJJI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22))),
+      const Center(child: Text('CUSTOMER RECEIPT')),
+      const Divider(thickness: 2),
+      Text('Order #${o.no}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nServed By: ${o.served}', style: const TextStyle(height: 1.6)),
+      const Divider(),
+      ...o.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
+        Expanded(child: Text('${e.key} × ${e.value}')), Text('${o.currency} ${(menu[e.key]! * e.value).toStringAsFixed(0)}'),
+      ]))),
+      const Divider(),
+      Text('TOTAL: ${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: red)),
+      const SizedBox(height: 20),
+      const Text('Customer receipt preview. Physical printer connection will be added with printer setup.', style: TextStyle(color: Colors.black54)),
+    ]),
+  );
+}
+
+class KitchenPage extends StatelessWidget {
+  const KitchenPage({super.key, required this.orders});
+  final List<Order> orders;
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Kitchen KOT Queue')),
+    body: orders.isEmpty ? const Center(child: Text('No kitchen tickets yet')) : ListView(
+      padding: const EdgeInsets.all(12),
+      children: orders.map((o) => Card(child: ListTile(
+        leading: const Icon(Icons.soup_kitchen, color: red),
+        title: Text('KOT #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
+        subtitle: Text('${o.hall} / ${o.table} • ${o.items.entries.map((e) => '${e.value}× ${e.key}').join(', ')}'),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
+      ))).toList(),
+    ),
+  );
+}
+
+class HallsPage extends StatelessWidget {
+  const HallsPage({super.key});
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Halls & Tables')),
+    body: ListView(children: halls.map((h) => ListTile(leading: const Icon(Icons.table_restaurant, color: red), title: Text(h), subtitle: const Text('30 starter tables'))).toList()),
+  );
+}
+
+class ReportsPage extends StatelessWidget {
+  const ReportsPage({super.key, required this.orders, required this.currency});
+  final List<Order> orders;
+  final String currency;
+  @override Widget build(BuildContext context) {
+    final sum = orders.fold<double>(0, (v, o) => v + o.total);
+    return Scaffold(appBar: AppBar(title: const Text('Sales Reports')), body: ListView(padding: const EdgeInsets.all(12), children: [
+      ListTile(title: const Text('Orders'), trailing: Text('${orders.length}')),
+      ListTile(title: const Text('Gross Sales'), trailing: Text('$currency ${sum.toStringAsFixed(0)}')),
+      ListTile(title: const Text('Average Order'), trailing: Text('$currency ${(orders.isEmpty ? 0 : sum / orders.length).toStringAsFixed(0)}')),
+      const ListTile(title: Text('Development status'), subtitle: Text('Database, staff login, real printer drivers and cloud sync are not connected in this starter build.')),
+    ]));
+  }
+}
