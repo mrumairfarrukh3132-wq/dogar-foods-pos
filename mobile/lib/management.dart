@@ -6,6 +6,7 @@ String posRestaurantName='Dogar Foods & Sajji';
 String posRestaurantAddress='';
 String posRestaurantPhone='';
 String posCurrency='PKR';
+final List<String> posBranches=['Main Branch'];
 final List<String> posHalls=['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating'];
 final Map<String,List<String>> posTables={for(final h in posHalls) h: List.generate(30,(i)=>'Table ${i+1}')};
 final Map<String,List<String>> posOrderTakers={for(final h in posHalls) h:<String>[]};
@@ -39,4 +40,10 @@ class _PosSettingsPageState extends State<PosSettingsPage>{
  const ListTile(leading:Icon(Icons.print,color:posRed),title:Text('Printer setup'),subtitle:Text('Bluetooth / Wi-Fi / LAN / USB-OTG hardware integration pending')),
  const ListTile(leading:Icon(Icons.cloud_sync,color:posRed),title:Text('Cloud & Offline Sync'),subtitle:Text('Firebase and local database integration pending'))
  ]));
+}
+
+class BranchManagementPage extends StatefulWidget{const BranchManagementPage({super.key});@override State<BranchManagementPage> createState()=>_BranchManagementPageState();}
+class _BranchManagementPageState extends State<BranchManagementPage>{
+ Future<void> _edit([String? old]) async {final c=TextEditingController(text:old??'');final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(old==null?'Add Branch':'Rename Branch'),content:TextField(controller:c,decoration:const InputDecoration(labelText:'Branch name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();if(v!=null&&v.isNotEmpty&&!posBranches.contains(v))setState((){if(old==null)posBranches.add(v);else{final i=posBranches.indexOf(old);if(i>=0)posBranches[i]=v;}});}
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Branches')),floatingActionButton:FloatingActionButton(onPressed:()=>_edit(),backgroundColor:posRed,child:const Icon(Icons.add)),body:ListView(children:posBranches.map((b)=>ListTile(leading:const Icon(Icons.store,color:posRed),title:Text(b),trailing:Wrap(children:[IconButton(onPressed:()=>_edit(b),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>setState(()=>posBranches.remove(b)),icon:const Icon(Icons.delete_outline))]))).toList()));
 }
