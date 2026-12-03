@@ -30,7 +30,7 @@ jobs:
         run: |
           sed -i 's/applicationId = ".*"/applicationId = "com.dogarfoods.pos"/' android/app/build.gradle.kts
           sed -i 's/namespace = ".*"/namespace = "com.dogarfoods.pos"/' android/app/build.gradle.kts
-          find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package .*/package com.dogarfoods.pos/' {} ;
+          find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package .*/package com.dogarfoods.pos/' {} +
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos lib
       - run: flutter build apk --release
