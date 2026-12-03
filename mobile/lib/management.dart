@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 const posRed=Color(0xFFC62828);
 
-// Editable restaurant-wide configuration. Bills and KOTs read these values at render time.
 String posRestaurantName='Dogar Foods & Sajji';
 String posRestaurantAddress='';
 String posRestaurantPhone='';
@@ -11,20 +10,46 @@ String posActiveBranch='Main Branch';
 final Map<String,List<String>> posHallsByBranch={'Main Branch':['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating']};
 final Map<String,Map<String,List<String>>> posTablesByBranch={'Main Branch':{for(final h in posHallsByBranch['Main Branch']!) h:List.generate(30,(i)=>'Table ${i+1}')}};
 final Map<String,Map<String,List<String>>> posOrderTakersByBranch={'Main Branch':{for(final h in posHallsByBranch['Main Branch']!) h:<String>[]}};
-// Each branch owns its own floors, tables and order-taker lists.
+// Default hall is configured independently for every branch.
+final Map<String,String> posDefaultHallByBranch={'Main Branch':'Ground Floor'};
 List<String> get posHalls => posHallsByBranch.putIfAbsent(posActiveBranch,()=>[]);
 Map<String,List<String>> get posTables => posTablesByBranch.putIfAbsent(posActiveBranch,()=>{for(final h in posHalls) h:<String>[]});
 Map<String,List<String>> get posOrderTakers => posOrderTakersByBranch.putIfAbsent(posActiveBranch,()=>{for(final h in posHalls) h:<String>[]});
+String get posDefaultHall {
+ final current=posDefaultHallByBranch[posActiveBranch];
+ return current!=null && posHalls.contains(current) ? current : (posHalls.isNotEmpty?posHalls.first:'');
+}
+final List<String> posMenuCategories=['Sajji','Karahi','BBQ','Naan / Roti','Beverages','Sweet Dishes','Rice','Sides','Other'];
 final Map<String,double> posMenu={
  'Chicken Sajji':1250,'Half Sajji':700,'Chicken Karahi':1800,'Mutton Karahi':3200,
  'Seekh Kabab':350,'Chicken Tikka':450,'Roghni Naan':80,'Cold Drink':100,'Raita':120,
 };
+final Map<String,String> posMenuCategoryByItem={
+ 'Chicken Sajji':'Sajji','Half Sajji':'Sajji','Chicken Karahi':'Karahi','Mutton Karahi':'Karahi',
+ 'Seekh Kabab':'BBQ','Chicken Tikka':'BBQ','Roghni Naan':'Naan / Roti','Cold Drink':'Beverages','Raita':'Sides',
+};
 
 class MenuManagementPage extends StatefulWidget{const MenuManagementPage({super.key});@override State<MenuManagementPage> createState()=>_MenuManagementPageState();}
 class _MenuManagementPageState extends State<MenuManagementPage>{
- void edit(String? oldName){final name=TextEditingController(text:oldName??''),price=TextEditingController(text:oldName==null?'':posMenu[oldName]!.toStringAsFixed(0));
- showDialog(context:context,builder:(d)=>AlertDialog(title:Text(oldName==null?'Add Menu Item':'Edit Menu Item'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'Item name')),TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price'))]),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:(){final p=double.tryParse(price.text);if(name.text.trim().isNotEmpty&&p!=null){setState((){if(oldName!=null)posMenu.remove(oldName);posMenu[name.text.trim()]=p;});Navigator.pop(d);}},child:const Text('Save'))]));}
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Menu & Prices')),floatingActionButton:FloatingActionButton(onPressed:()=>edit(null),backgroundColor:posRed,child:const Icon(Icons.add)),body:ListView(children:posMenu.entries.map((e)=>ListTile(title:Text(e.key),subtitle:Text('Rs ${e.value.toStringAsFixed(0)}'),trailing:Wrap(children:[IconButton(onPressed:()=>edit(e.key),icon:const Icon(Icons.edit)),IconButton(onPressed:()=>setState(()=>posMenu.remove(e.key)),icon:const Icon(Icons.delete_outline))]))).toList()));
+ Future<String?> _ask(String title,[String initial='']) async {final c=TextEditingController(text:initial);final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(title),content:TextField(controller:c,autofocus:true,decoration:const InputDecoration(labelText:'Name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();return v;}
+ Future<void> _category([String? old]) async {final n=await _ask(old==null?'Add Menu Category':'Rename Category',old??'');if(n==null||n.isEmpty)return;setState((){if(old!=null){final i=posMenuCategories.indexOf(old);if(i>=0)posMenuCategories[i]=n;for(final k in posMenuCategoryByItem.keys.toList()){if(posMenuCategoryByItem[k]==old)posMenuCategoryByItem[k]=n;}}else if(!posMenuCategories.contains(n)){posMenuCategories.add(n);}});}
+ Future<void> _item([String? old]) async {
+  final name=TextEditingController(text:old??''),price=TextEditingController(text:old==null?'':posMenu[old]!.toStringAsFixed(0));
+  String category=old==null?posMenuCategories.first:posMenuCategoryByItem[old]??posMenuCategories.first;
+  await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setD)=>AlertDialog(title:Text(old==null?'Add Menu Item':'Edit Menu Item'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+   TextField(controller:name,decoration:const InputDecoration(labelText:'Item name')),
+   TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price')),
+   const SizedBox(height:8),DropdownButtonFormField<String>(initialValue:category,decoration:const InputDecoration(labelText:'Category'),items:posMenuCategories.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>category=v??category)),
+  ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:(){final p=double.tryParse(price.text);final n=name.text.trim();if(n.isEmpty||p==null||p<0)return;setState((){if(old!=null&&old!=n)posMenu.remove(old);posMenu[n]=p;posMenuCategoryByItem[n]=category;});Navigator.pop(d);},child:const Text('Save'))])));
+  name.dispose();price.dispose();
+ }
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Menu & Categories')),floatingActionButton:FloatingActionButton.extended(onPressed:()=>_item(),backgroundColor:posRed,icon:const Icon(Icons.add),label:const Text('Add Item')),body:ListView(padding:const EdgeInsets.all(12),children:[
+  Card(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[const Expanded(child:Text('MENU CATEGORIES',style:TextStyle(fontWeight:FontWeight.w900))),IconButton(onPressed:()=>_category(),icon:const Icon(Icons.create_new_folder_outlined,color:posRed),tooltip:'Add category')]))),
+  ...posMenuCategories.map((cat)=>Card(clipBehavior:Clip.antiAlias,child:ExpansionTile(key:ValueKey(cat),leading:const Icon(Icons.folder_open,color:posRed),title:Text(cat,style:const TextStyle(fontWeight:FontWeight.w900)),subtitle:Text('${posMenuCategoryByItem.values.where((v)=>v==cat).length} items'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='rename')_category(cat);if(v=='delete'&&posMenuCategories.length>1)setState((){posMenuCategories.remove(cat);for(final k in posMenuCategoryByItem.keys.toList()){if(posMenuCategoryByItem[k]==cat)posMenuCategoryByItem[k]='Other';}if(!posMenuCategories.contains('Other'))posMenuCategories.add('Other');});},itemBuilder:(_)=>const [PopupMenuItem(value:'rename',child:Text('Rename')),PopupMenuItem(value:'delete',child:Text('Delete category'))]),children:[
+   ...posMenu.entries.where((e)=>(posMenuCategoryByItem[e.key]??'Other')==cat).map((e)=>ListTile(title:Text(e.key),subtitle:Text('PKR ${e.value.toStringAsFixed(0)}'),trailing:Wrap(children:[IconButton(onPressed:()=>_item(e.key),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>setState((){posMenu.remove(e.key);posMenuCategoryByItem.remove(e.key);}),icon:const Icon(Icons.delete_outline))]))),
+   Padding(padding:const EdgeInsets.all(10),child:TextButton.icon(onPressed:()=>_item(),icon:const Icon(Icons.add),label:Text('Add item in $cat'))),
+  ]))),
+ ]));
 }
 class StaffManagementPage extends StatefulWidget{const StaffManagementPage({super.key});@override State<StaffManagementPage> createState()=>_StaffManagementPageState();}
 class _StaffManagementPageState extends State<StaffManagementPage>{final staff=<String>['Owner — umairfarrukh3132@gmail.com'];@override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Staff & Roles')),body:ListView(children:staff.map((s)=>ListTile(leading:const Icon(Icons.person,color:posRed),title:Text(s))).toList()));}
@@ -41,6 +66,8 @@ class _PosSettingsPageState extends State<PosSettingsPage>{
  TextField(controller:address,decoration:const InputDecoration(labelText:'Restaurant address')),
  TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'Phone number')),
  DropdownButtonFormField<String>(initialValue:currency,items:currencies.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>currency=v??currency),decoration:const InputDecoration(labelText:'Currency')),
+ const SizedBox(height:16),const Text('DEFAULT HALL / FLOOR',style:TextStyle(fontWeight:FontWeight.w900)),
+ DropdownButtonFormField<String>(initialValue:posHalls.contains(posDefaultHall)?posDefaultHall:null,items:posHalls.map((h)=>DropdownMenuItem(value:h,child:Text(h))).toList(),onChanged:(v){if(v!=null)setState(()=>posDefaultHallByBranch[posActiveBranch]=v);},decoration:const InputDecoration(labelText:'New orders will open on this hall')),
  const SizedBox(height:12),FilledButton(onPressed:()=>Navigator.pop(c,PosSettings(name.text.trim(),currency,address.text.trim(),phone.text.trim())),child:const Text('Save Settings')),
  const ListTile(leading:Icon(Icons.print,color:posRed),title:Text('Printer setup'),subtitle:Text('Bluetooth / Wi-Fi / LAN / USB-OTG hardware integration pending')),
  const ListTile(leading:Icon(Icons.cloud_sync,color:posRed),title:Text('Cloud & Offline Sync'),subtitle:Text('Firebase and local database integration pending'))
@@ -49,7 +76,7 @@ class _PosSettingsPageState extends State<PosSettingsPage>{
 
 class BranchManagementPage extends StatefulWidget{const BranchManagementPage({super.key});@override State<BranchManagementPage> createState()=>_BranchManagementPageState();}
 class _BranchManagementPageState extends State<BranchManagementPage>{
- Future<void> _edit([String? old]) async {final c=TextEditingController(text:old??'');final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(old==null?'Add Branch':'Rename Branch'),content:TextField(controller:c,decoration:const InputDecoration(labelText:'Branch name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();if(v!=null&&v.isNotEmpty&&!posBranches.contains(v))setState((){if(old==null){posBranches.add(v);posHallsByBranch[v]=['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating'];posTablesByBranch[v]={for(final h in posHallsByBranch[v]!) h:List.generate(30,(i)=>'Table ${i+1}')};posOrderTakersByBranch[v]={for(final h in posHallsByBranch[v]!) h:<String>[]};}else{final i=posBranches.indexOf(old);if(i>=0){posBranches[i]=v;posHallsByBranch[v]=posHallsByBranch.remove(old)??<String>[];posTablesByBranch[v]=posTablesByBranch.remove(old)??<String,List<String>>{};posOrderTakersByBranch[v]=posOrderTakersByBranch.remove(old)??<String,List<String>>{};if(posActiveBranch==old)posActiveBranch=v;}}});}
- void _remove(String b){if(posBranches.length<2)return;setState((){posBranches.remove(b);posHallsByBranch.remove(b);posTablesByBranch.remove(b);posOrderTakersByBranch.remove(b);if(posActiveBranch==b)posActiveBranch=posBranches.first;});}
+ Future<void> _edit([String? old]) async {final c=TextEditingController(text:old??'');final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(old==null?'Add Branch':'Rename Branch'),content:TextField(controller:c,decoration:const InputDecoration(labelText:'Branch name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();if(v!=null&&v.isNotEmpty&&!posBranches.contains(v))setState((){if(old==null){posBranches.add(v);posHallsByBranch[v]=['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating'];posTablesByBranch[v]={for(final h in posHallsByBranch[v]!) h:List.generate(30,(i)=>'Table ${i+1}')};posOrderTakersByBranch[v]={for(final h in posHallsByBranch[v]!) h:<String>[]};posDefaultHallByBranch[v]='Ground Floor';}else{final i=posBranches.indexOf(old);if(i>=0){posBranches[i]=v;posHallsByBranch[v]=posHallsByBranch.remove(old)??<String>[];posTablesByBranch[v]=posTablesByBranch.remove(old)??<String,List<String>>{};posOrderTakersByBranch[v]=posOrderTakersByBranch.remove(old)??<String,List<String>>{};posDefaultHallByBranch[v]=posDefaultHallByBranch.remove(old)??'';if(posActiveBranch==old)posActiveBranch=v;}}});}
+ void _remove(String b){if(posBranches.length<2)return;setState((){posBranches.remove(b);posHallsByBranch.remove(b);posTablesByBranch.remove(b);posOrderTakersByBranch.remove(b);posDefaultHallByBranch.remove(b);if(posActiveBranch==b)posActiveBranch=posBranches.first;});}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Branches')),floatingActionButton:FloatingActionButton(onPressed:()=>_edit(),backgroundColor:posRed,child:const Icon(Icons.add)),body:ListView(children:posBranches.map((b)=>ListTile(leading:Icon(Icons.store,color:b==posActiveBranch?Colors.green:posRed),title:Text(b),subtitle:Text(b==posActiveBranch?'Active branch':'Tap to make active'),onTap:()=>setState(()=>posActiveBranch=b),trailing:Wrap(children:[IconButton(onPressed:()=>_edit(b),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>_remove(b),icon:const Icon(Icons.delete_outline))]))).toList()));
 }
