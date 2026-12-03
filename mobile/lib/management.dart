@@ -7,9 +7,14 @@ String posRestaurantAddress='';
 String posRestaurantPhone='';
 String posCurrency='PKR';
 final List<String> posBranches=['Main Branch'];
-final List<String> posHalls=['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating'];
-final Map<String,List<String>> posTables={for(final h in posHalls) h: List.generate(30,(i)=>'Table ${i+1}')};
-final Map<String,List<String>> posOrderTakers={for(final h in posHalls) h:<String>[]};
+String posActiveBranch='Main Branch';
+final Map<String,List<String>> posHallsByBranch={'Main Branch':['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating']};
+final Map<String,Map<String,List<String>>> posTablesByBranch={'Main Branch':{for(final h in posHallsByBranch['Main Branch']!) h:List.generate(30,(i)=>'Table ${i+1}')}};
+final Map<String,Map<String,List<String>>> posOrderTakersByBranch={'Main Branch':{for(final h in posHallsByBranch['Main Branch']!) h:<String>[]}};
+// Each branch owns its own floors, tables and order-taker lists.
+List<String> get posHalls => posHallsByBranch.putIfAbsent(posActiveBranch,()=>[]);
+Map<String,List<String>> get posTables => posTablesByBranch.putIfAbsent(posActiveBranch,()=>{for(final h in posHalls) h:<String>[]});
+Map<String,List<String>> get posOrderTakers => posOrderTakersByBranch.putIfAbsent(posActiveBranch,()=>{for(final h in posHalls) h:<String>[]});
 final Map<String,double> posMenu={
  'Chicken Sajji':1250,'Half Sajji':700,'Chicken Karahi':1800,'Mutton Karahi':3200,
  'Seekh Kabab':350,'Chicken Tikka':450,'Roghni Naan':80,'Cold Drink':100,'Raita':120,
@@ -44,6 +49,7 @@ class _PosSettingsPageState extends State<PosSettingsPage>{
 
 class BranchManagementPage extends StatefulWidget{const BranchManagementPage({super.key});@override State<BranchManagementPage> createState()=>_BranchManagementPageState();}
 class _BranchManagementPageState extends State<BranchManagementPage>{
- Future<void> _edit([String? old]) async {final c=TextEditingController(text:old??'');final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(old==null?'Add Branch':'Rename Branch'),content:TextField(controller:c,decoration:const InputDecoration(labelText:'Branch name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();if(v!=null&&v.isNotEmpty&&!posBranches.contains(v))setState((){if(old==null)posBranches.add(v);else{final i=posBranches.indexOf(old);if(i>=0)posBranches[i]=v;}});}
- @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Branches')),floatingActionButton:FloatingActionButton(onPressed:()=>_edit(),backgroundColor:posRed,child:const Icon(Icons.add)),body:ListView(children:posBranches.map((b)=>ListTile(leading:const Icon(Icons.store,color:posRed),title:Text(b),trailing:Wrap(children:[IconButton(onPressed:()=>_edit(b),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>setState(()=>posBranches.remove(b)),icon:const Icon(Icons.delete_outline))]))).toList()));
+ Future<void> _edit([String? old]) async {final c=TextEditingController(text:old??'');final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(old==null?'Add Branch':'Rename Branch'),content:TextField(controller:c,decoration:const InputDecoration(labelText:'Branch name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();if(v!=null&&v.isNotEmpty&&!posBranches.contains(v))setState((){if(old==null){posBranches.add(v);posHallsByBranch[v]=<String>[];posTablesByBranch[v]=<String, List<String>>{};posOrderTakersByBranch[v]=<String,List<String>>{};}else{final i=posBranches.indexOf(old);if(i>=0){posBranches[i]=v;posHallsByBranch[v]=posHallsByBranch.remove(old)??<String>[];posTablesByBranch[v]=posTablesByBranch.remove(old)??<String,List<String>>{};posOrderTakersByBranch[v]=posOrderTakersByBranch.remove(old)??<String,List<String>>{};if(posActiveBranch==old)posActiveBranch=v;}}});}
+ void _remove(String b){if(posBranches.length<2)return;setState((){posBranches.remove(b);posHallsByBranch.remove(b);posTablesByBranch.remove(b);posOrderTakersByBranch.remove(b);if(posActiveBranch==b)posActiveBranch=posBranches.first;});}
+ @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Branches')),floatingActionButton:FloatingActionButton(onPressed:()=>_edit(),backgroundColor:posRed,child:const Icon(Icons.add)),body:ListView(children:posBranches.map((b)=>ListTile(leading:Icon(Icons.store,color:b==posActiveBranch?Colors.green:posRed),title:Text(b),subtitle:Text(b==posActiveBranch?'Active branch':'Tap to make active'),onTap:()=>setState(()=>posActiveBranch=b),trailing:Wrap(children:[IconButton(onPressed:()=>_edit(b),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>_remove(b),icon:const Icon(Icons.delete_outline))]))).toList()));
 }
