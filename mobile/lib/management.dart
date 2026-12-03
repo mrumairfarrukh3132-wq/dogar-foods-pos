@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-const posRed=Color(0xFFC62828);\n
+const posRed=Color(0xFFC62828);
+
 // Cashier-specific hall defaults (local prototype; persistence/auth will be connected later).
 final Map<String, Map<String, dynamic>> posStaffProfiles = {
   'Owner — umairfarrukh3132@gmail.com': {
