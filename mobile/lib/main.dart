@@ -17,6 +17,7 @@ class Order {
   final String type, hall, table, served, currency;
   final Map<String, int> items;
   final double total;
+  bool completed = false;
 }
 
 class DogarApp extends StatelessWidget {
@@ -57,7 +58,8 @@ class _HomeState extends State<Home> {
     final pages = <Widget>[
       _dashboard(),
       OrdersPage(orders: orders),
-      KitchenPage(orders: orders),
+      KitchenPage(orders: orders.where((o) => !o.completed).toList()),
+      CompleteOrdersPage(orders: orders, onComplete: (o) => setState(() => o.completed = true)),
       ReportsPage(orders: orders, currency: currency),
     ];
     return Scaffold(
@@ -95,6 +97,7 @@ class _HomeState extends State<Home> {
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
           NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
+          NavigationDestination(icon: Icon(Icons.checklist_rtl), selectedIcon: Icon(Icons.checklist), label: 'Complete'),
           NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Reports'),
         ],
       ),
@@ -347,8 +350,50 @@ class BillPage extends StatelessWidget {
       Text('TOTAL: ${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: red)),
       const SizedBox(height: 20),
       const Text('Customer receipt preview. Physical printer connection will be added with printer setup.', style: TextStyle(color: Colors.black54)),
+      const SizedBox(height: 14),
+      FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('CONFIRM COMPLETE ORDER')),
     ]),
   );
+}
+
+
+class CompleteOrdersPage extends StatefulWidget {
+  const CompleteOrdersPage({super.key, required this.orders, required this.onComplete});
+  final List<Order> orders;
+  final ValueChanged<Order> onComplete;
+  @override State<CompleteOrdersPage> createState() => _CompleteOrdersPageState();
+}
+class _CompleteOrdersPageState extends State<CompleteOrdersPage> {
+  String query = '';
+  @override Widget build(BuildContext context) {
+    final pending = widget.orders.where((o) => !o.completed && ('${o.no} ${o.hall} ${o.table} ${o.served} ${o.type}'.toLowerCase().contains(query.toLowerCase()))).toList();
+    final grouped = <String, List<Order>>{};
+    for (final h in halls) { final list = pending.where((o) => o.hall == h).toList(); if (list.isNotEmpty) grouped[h] = list; }
+    final other = pending.where((o) => !halls.contains(o.hall)).toList();
+    if (other.isNotEmpty) grouped['Takeaway / Delivery / Online'] = other;
+    return Scaffold(appBar: AppBar(title: const Text('Complete Orders')), body: Column(children: [
+      Padding(padding: const EdgeInsets.all(12), child: TextField(onChanged: (v) => setState(() => query = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search order / hall / table / taker'))),
+      Expanded(child: pending.isEmpty ? const Center(child: Text('No pending kitchen orders')) : ListView(padding: const EdgeInsets.all(12), children: grouped.entries.expand((g) => <Widget>[
+        Padding(padding: const EdgeInsets.all(8), child: Text('${g.key} • ${g.value.length} pending', style: const TextStyle(color: Color(0xffc62828), fontWeight: FontWeight.w900))),
+        ...g.value.map((o) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('KOT #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
+          Text('Hall: ${o.hall} • Table: ${o.table}'),
+          Text('Order Taker: ${o.served}'),
+          const Divider(),
+          ...o.items.entries.map((e) => Text('${e.value} × ${e.key}')),
+          Text('Bill Total: ${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
+          Row(children: [
+            TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))), child: const Text('View KOT')),
+            const Spacer(),
+            FilledButton(onPressed: () async {
+              final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BillPage(o)));
+              if (ok == true) { widget.onComplete(o); setState(() {}); }
+            }, child: const Text('Complete Order')),
+          ]),
+        ])))),
+      ]).toList())),
+    ]));
+  }
 }
 
 class KitchenPage extends StatelessWidget {
