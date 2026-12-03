@@ -4,23 +4,30 @@ import 'management.dart';
 void main() => runApp(const DogarApp());
 
 const red = Color(0xFFC62828);
-const halls = ['Ground Floor', 'Basement Hall', 'Rooftop', '1st Floor', '2nd Floor', 'Outdoor Seating'];
-final Map<String, List<String>> floorOrderTakers = {for (final h in halls) h: <String>[]};
-const menu = <String, double>{
-  'Chicken Sajji': 1250, 'Half Sajji': 700, 'Chicken Karahi': 1800,
-  'Mutton Karahi': 3200, 'Seekh Kabab': 350, 'Chicken Tikka': 450,
-  'Roghni Naan': 80, 'Cold Drink': 100, 'Raita': 120,
-};
+List<String> get halls => posHalls;
+final Map<String, List<String>> floorOrderTakers = posOrderTakers;
+final Map<String, double> menu = posMenu;
 
 class Order {
   Order(this.no, this.type, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency);
   final int no;
   final String type, hall, table, served, currency;
   final Map<String, int> items;
-  final double subtotal, discount;
-  final String discountGivenBy, discountFor, discountReason;
-  final double total;
+  double subtotal, discount;
+  String discountGivenBy, discountFor, discountReason;
+  double total;
   bool completed = false;
+  void mergeItems(Order newer) {
+    for (final entry in newer.items.entries) { items.update(entry.key, (v) => v + entry.value, ifAbsent: () => entry.value); }
+    subtotal += newer.subtotal;
+    discount += newer.discount;
+    if (newer.discount > 0) {
+      discountGivenBy = [discountGivenBy, newer.discountGivenBy].where((v) => v.trim().isNotEmpty).join(', ');
+      discountFor = [discountFor, newer.discountFor].where((v) => v.trim().isNotEmpty).join(', ');
+      discountReason = [discountReason, newer.discountReason].where((v) => v.trim().isNotEmpty).join('; ');
+    }
+    total = (subtotal - discount).clamp(0, subtotal).toDouble();
+  }
 }
 
 class DogarApp extends StatelessWidget {
@@ -48,12 +55,20 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   final orders = <Order>[];
   int next = 1001, tab = 0;
-  String currency = 'PKR', restaurant = 'Dogar Foods & Sajji';
+  String currency = posCurrency, restaurant = posRestaurantName;
   double get sales => orders.fold(0, (s, o) => s + o.total);
 
   void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
-    setState(() { orders.insert(0, o); next++; });
+    Order? running;
+    for (final current in orders) {
+      if (!current.completed && current.type == o.type && current.hall == o.hall && current.table == o.table && current.served == o.served) { running = current; break; }
+    }
+    setState(() {
+      if (running != null) { running.mergeItems(o); }
+      else { orders.insert(0, o); next++; }
+    });
+    return running ?? o;
   }));
 
   @override
@@ -79,8 +94,8 @@ class _HomeState extends State<Home> {
         _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
         _nav(Icons.settings, 'Restaurant Settings', () async {
           final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
-            builder: (_) => PosSettingsPage(name: restaurant, currency: currency)));
-          if (v != null) setState(() { restaurant = v.name; currency = v.currency; });
+            builder: (_) => PosSettingsPage(name: restaurant, currency: currency, address: posRestaurantAddress, phone: posRestaurantPhone)));
+          if (v != null) setState(() { restaurant = v.name; currency = v.currency; posRestaurantName = v.name; posCurrency = v.currency; posRestaurantAddress = v.address; posRestaurantPhone = v.phone; });
         }),
       ])),
       body: AnimatedSwitcher(
@@ -176,12 +191,12 @@ class NewOrder extends StatefulWidget {
   const NewOrder({super.key, required this.no, required this.currency, required this.onSave});
   final int no;
   final String currency;
-  final ValueChanged<Order> onSave;
+  final Order Function(Order) onSave;
   @override State<NewOrder> createState() => _NewOrderState();
 }
 
 class _NewOrderState extends State<NewOrder> {
-  String type = 'Dine-in', hall = halls.first, table = 'Table 1', served = '';
+  String type = 'Dine-in', hall = halls.first, table = (posTables[halls.first]?.isNotEmpty ?? false) ? posTables[halls.first]!.first : '', served = '';
   final discount = TextEditingController(text: '0');
   final discountGivenBy = TextEditingController(text: 'Owner');
   final discountFor = TextEditingController();
@@ -214,7 +229,7 @@ class _NewOrderState extends State<NewOrder> {
       AnimatedSwitcher(duration: const Duration(milliseconds: 240), child: type == 'Dine-in'
         ? Column(key: const ValueKey('dine'), children: [
             _selector('Hall / Floor', hall, halls, (v) => setState(() => hall = v ?? hall), Icons.apartment),
-            _selector('Table', table, List.generate(30, (i) => 'Table ${i + 1}'), (v) => setState(() => table = v ?? table), Icons.table_restaurant),
+            _selector('Table', table, posTables[hall] ?? <String>[], (v) => setState(() => table = v ?? table), Icons.table_restaurant),
           ])
         : const SizedBox.shrink(key: ValueKey('other'))),
       _selector('Order Taker — ${type == 'Dine-in' ? hall : 'All Floors'}', served, (type == 'Dine-in' ? floorOrderTakers[hall]! : floorOrderTakers.values.expand((x) => x).toSet().toList()).toList(), (v) => setState(() => served = v ?? ''), Icons.badge_outlined),
@@ -268,8 +283,8 @@ class _NewOrderState extends State<NewOrder> {
           final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal).toDouble();
           final order = Order(widget.no, type, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
             served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency);
-          widget.onSave(order);
-          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: order)));
+          final savedOrder = widget.onSave(order);
+          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: savedOrder)));
         },
         icon: const Icon(Icons.soup_kitchen), label: const Text('SEND ORDER TO KITCHEN • KOT', style: TextStyle(fontWeight: FontWeight.w900)),
       )),
@@ -324,7 +339,9 @@ class KitchenTicketPage extends StatelessWidget {
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('Kitchen KOT #${order.no}')),
     body: ListView(padding: const EdgeInsets.all(18), children: [
-      const Center(child: Text('DOGAR FOODS & SAJJI', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
+      Center(child: Text(posRestaurantName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
+      if (posRestaurantAddress.isNotEmpty) Center(child: Text(posRestaurantAddress)),
+      if (posRestaurantPhone.isNotEmpty) Center(child: Text(posRestaurantPhone)),
       const Center(child: Text('KITCHEN ORDER TICKET', style: TextStyle(fontWeight: FontWeight.bold, color: red))),
       const Divider(thickness: 2),
       Text('KOT #${order.no}\nType: ${order.type}\nHall: ${order.hall}\nTable: ${order.table}\nServed By: ${order.served}', style: const TextStyle(fontSize: 16, height: 1.6)),
@@ -352,7 +369,9 @@ class BillPage extends StatelessWidget {
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('Customer Bill #${o.no}')),
     body: ListView(padding: const EdgeInsets.all(18), children: [
-      const Center(child: Text('DOGAR FOODS & SAJJI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 22))),
+      Center(child: Text(posRestaurantName, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22))),
+      if (posRestaurantAddress.isNotEmpty) Center(child: Text(posRestaurantAddress)),
+      if (posRestaurantPhone.isNotEmpty) Center(child: Text(posRestaurantPhone)),
       const Center(child: Text('CUSTOMER RECEIPT')),
       const Divider(thickness: 2),
       Text('Order #${o.no}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nServed By: ${o.served}', style: const TextStyle(height: 1.6)),
@@ -440,7 +459,7 @@ class _FloorStaffPageState extends State<FloorStaffPage> {
   @override void dispose() { name.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Floor Order Takers')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      DropdownButtonFormField<String>(initialValue: hall, decoration: const InputDecoration(labelText: 'Select Floor / Hall'),
+      DropdownButtonFormField<String>(initialValue: halls.contains(hall) ? hall : (halls.isNotEmpty ? halls.first : null), decoration: const InputDecoration(labelText: 'Select Floor / Hall'),
         items: halls.map((h) => DropdownMenuItem(value: h, child: Text(h))).toList(), onChanged: (v) => setState(() => hall = v ?? hall)),
       TextField(controller: name, decoration: const InputDecoration(labelText: 'Order taker name')),
       FilledButton.icon(onPressed: () { final n = name.text.trim(); if (n.isNotEmpty) setState(() { floorOrderTakers[hall]!.add(n); name.clear(); }); },
@@ -456,11 +475,68 @@ class _FloorStaffPageState extends State<FloorStaffPage> {
   );
 }
 
-class HallsPage extends StatelessWidget {
+class HallsPage extends StatefulWidget {
   const HallsPage({super.key});
+  @override State<HallsPage> createState() => _HallsPageState();
+}
+class _HallsPageState extends State<HallsPage> {
+  Future<String?> _nameDialog(String title, [String initial = '']) async {
+    final c = TextEditingController(text: initial);
+    final result = await showDialog<String>(context: context, builder: (d) => AlertDialog(
+      title: Text(title), content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save'))],
+    ));
+    c.dispose(); return result;
+  }
+  Future<void> _addHall() async {
+    final n = await _nameDialog('Add Hall / Floor');
+    if (n != null && n.isNotEmpty && !posHalls.contains(n)) setState(() {
+      posHalls.add(n); posTables[n] = <String>[]; posOrderTakers[n] = <String>[];
+    });
+  }
+  Future<void> _renameHall(String old) async {
+    final n = await _nameDialog('Rename Hall / Floor', old);
+    if (n != null && n.isNotEmpty && n != old && !posHalls.contains(n)) setState(() {
+      final i = posHalls.indexOf(old); posHalls[i] = n;
+      posTables[n] = posTables.remove(old) ?? <String>[];
+      posOrderTakers[n] = posOrderTakers.remove(old) ?? <String>[];
+    });
+  }
+  Future<void> _addTable(String hall) async {
+    final n = await _nameDialog('Add Table');
+    if (n != null && n.isNotEmpty && !(posTables[hall] ?? []).contains(n)) setState(() => posTables[hall]!.add(n));
+  }
+  Future<void> _renameTable(String hall, String old) async {
+    final n = await _nameDialog('Rename Table', old);
+    if (n != null && n.isNotEmpty && !(posTables[hall] ?? []).contains(n)) setState(() {
+      final i = posTables[hall]!.indexOf(old); posTables[hall]![i] = n;
+    });
+  }
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Halls & Tables')),
-    body: ListView(children: halls.map((h) => ListTile(leading: const Icon(Icons.table_restaurant, color: red), title: Text(h), subtitle: const Text('30 starter tables'))).toList()),
+    floatingActionButton: FloatingActionButton.extended(onPressed: _addHall, backgroundColor: red,
+      icon: const Icon(Icons.add), label: const Text('Add Hall')),
+    body: ListView(padding: const EdgeInsets.all(12), children: posHalls.map((h) => Card(
+      child: ExpansionTile(
+        key: ValueKey(h), leading: const Icon(Icons.apartment, color: red), title: Text(h, style: const TextStyle(fontWeight: FontWeight.w900)),
+        subtitle: Text('${posTables[h]?.length ?? 0} tables • ${posOrderTakers[h]?.length ?? 0} order takers'),
+        trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'rename') _renameHall(h); if (v == 'delete') setState(() {
+          posHalls.remove(h); posTables.remove(h); posOrderTakers.remove(h);
+        }); }, itemBuilder: (_) => const [PopupMenuItem(value: 'rename', child: Text('Rename')), PopupMenuItem(value: 'delete', child: Text('Remove'))]),
+        children: [
+          ...((posTables[h] ?? <String>[]).map((t) => ListTile(
+            dense: true, leading: const Icon(Icons.table_restaurant), title: Text(t),
+            trailing: Wrap(children: [
+              IconButton(onPressed: () => _renameTable(h, t), icon: const Icon(Icons.edit_outlined)),
+              IconButton(onPressed: () => setState(() => posTables[h]!.remove(t)), icon: const Icon(Icons.delete_outline)),
+            ]),
+          ))),
+          Padding(padding: const EdgeInsets.all(12), child: OutlinedButton.icon(onPressed: () => _addTable(h),
+            icon: const Icon(Icons.add), label: const Text('Add Table'))),
+        ],
+      ),
+    )).toList()),
   );
 }
 
