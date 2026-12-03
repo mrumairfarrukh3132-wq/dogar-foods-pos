@@ -79,8 +79,31 @@ class AuthGate extends StatelessWidget {
       if (snapshot.connectionState == ConnectionState.waiting) {
         return const Scaffold(body: Center(child: CircularProgressIndicator(color: red)));
       }
-      return snapshot.data == null ? const LoginPage() : const Home();
+      final user = snapshot.data;
+      if (user == null) return const LoginPage();
+      final matched = posStaffProfiles.entries.where((entry) =>
+        (entry.value['email'] as String? ?? '').toLowerCase() == (user.email ?? '').toLowerCase()).toList();
+      if (matched.isEmpty) return const AccessDeniedPage();
+      posCurrentCashier = matched.first.key;
+      return const Home();
     },
+  );
+}
+
+class AccessDeniedPage extends StatelessWidget {
+  const AccessDeniedPage({super.key});
+  @override Widget build(BuildContext context) => Scaffold(
+    body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+      mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.no_accounts, color: red, size: 54),
+        const SizedBox(height: 12),
+        const Text('POS Access Not Assigned', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        const Text('Is Firebase email ko POS staff list mein authorize nahi kiya gaya. Owner/Manager se access assign karwayein.', textAlign: TextAlign.center),
+        const SizedBox(height: 16),
+        FilledButton.icon(onPressed: () => FirebaseAuth.instance.signOut(), icon: const Icon(Icons.logout), label: const Text('Sign Out')),
+      ],
+    ))),
   );
 }
 
