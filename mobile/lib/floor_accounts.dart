@@ -56,7 +56,6 @@ class FloorCashierAccounts {
     final safe = username.toLowerCase().replaceAll(RegExp(r'[^a-z0-9._-]'), '');
     if (safe.length < 3) throw Exception('Username kam az kam 3 English letters/numbers ka ho.');
     final authEmail = '$safe@dogarpos-login.com';
-    final primary = FirebaseAuth.instance;
     final appName = 'dogar-cashier-provisioner';
     FirebaseApp secondary;
     try {
@@ -150,17 +149,15 @@ class _FloorCashierAccountsPageState extends State<FloorCashierAccountsPage> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Floor, username aur kam az kam 6 characters ka password likhein.')));
       return;
     }
-    if (posHalls.contains(f)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ye floor pehle se mojood hai.')));
-      return;
-    }
     setState(() => busy = true);
     try {
       await FloorCashierAccounts.create(floor: f, username: u, password: p);
       setState(() {
-        posHalls.add(f);
-        posTables[f] = <String>[];
-        posOrderTakers[f] = <String>[];
+        if (!posHalls.contains(f)) {
+          posHalls.add(f);
+          posTables[f] = <String>[];
+          posOrderTakers[f] = <String>[];
+        }
         posDefaultHallByBranch[posActiveBranch] ??= f;
         floor.clear();
         username.clear();
