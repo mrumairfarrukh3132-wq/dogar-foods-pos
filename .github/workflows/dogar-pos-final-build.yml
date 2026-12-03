@@ -1,4 +1,4 @@
-name: Dogar POS Final APK Build
+name: Dogar POS Final APK Build (latest source)
 on:
   push:
     branches: [main]
