@@ -21,6 +21,9 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Android platform files
+        working-directory: mobile
+        run: flutter create --platforms=android --org com.dogarfoods --project-name pos .
       - name: Install dependencies
         working-directory: mobile
         run: flutter pub get
