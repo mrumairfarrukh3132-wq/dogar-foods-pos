@@ -62,7 +62,7 @@ class _HomeState extends State<Home> {
   void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
     Order? running;
     for (final current in orders) {
-      if (o.type == 'Dine-in' && !current.completed && current.type == o.type && current.branch == o.branch && current.hall == o.hall && current.table == o.table && current.served == o.served) { running = current; break; }
+      if (o.type == 'Dine-in' && !current.completed && current.type == o.type && current.branch.trim().toLowerCase() == o.branch.trim().toLowerCase() && current.hall.trim().toLowerCase() == o.hall.trim().toLowerCase() && current.table.trim().toLowerCase() == o.table.trim().toLowerCase() && current.served.trim().toLowerCase() == o.served.trim().toLowerCase()) { running = current; break; }
     }
     setState(() {
       if (running != null) { running.mergeItems(o); }
@@ -197,13 +197,14 @@ class NewOrder extends StatefulWidget {
 }
 
 class _NewOrderState extends State<NewOrder> {
-  String type = 'Dine-in', hall = halls.isNotEmpty ? halls.first : '', table = (halls.isNotEmpty && (posTables[halls.first]?.isNotEmpty ?? false)) ? posTables[halls.first]!.first : '', served = '';
+  String type = 'Dine-in', hall = posDefaultHall, table = (posTables[posDefaultHall]?.isNotEmpty ?? false) ? posTables[posDefaultHall]!.first : '', served = '';
   final discount = TextEditingController(text: '0');
   final discountGivenBy = TextEditingController(text: 'Owner');
   final discountFor = TextEditingController();
   final discountReason = TextEditingController();
   final cart = <String, int>{};
-  double get subtotal => cart.entries.fold(0, (s, e) => s + menu[e.key]! * e.value);
+  String selectedCategory = 'All';
+  double get subtotal => cart.entries.fold(0, (s, e) => s + (menu[e.key] ?? 0) * e.value);
   double get total => (subtotal - (double.tryParse(discount.text) ?? 0)).clamp(0, subtotal);
   @override void dispose() { discount.dispose(); discountGivenBy.dispose(); discountFor.dispose(); discountReason.dispose(); super.dispose(); }
 
@@ -238,16 +239,27 @@ class _NewOrderState extends State<NewOrder> {
       if (type == 'Dine-in' && floorOrderTakers[hall]!.isEmpty) const Text('Pehle Drawer → Floor Order Takers mein is floor ka staff add karein.', style: TextStyle(color: red)),
       const SizedBox(height: 20),
       const Text('SELECT MENU ITEMS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-      const SizedBox(height: 8),
-      ...menu.entries.map((e) => AnimatedContainer(
-        duration: const Duration(milliseconds: 180), margin: const EdgeInsets.only(bottom: 7),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+      const SizedBox(height: 10),
+      SizedBox(height: 94, child: ListView(scrollDirection: Axis.horizontal, children: [
+        ...['All', ...posMenuCategories].map((cat) => Padding(padding: const EdgeInsets.only(right: 9), child: AnimatedScale(
+          scale: selectedCategory == cat ? 1.04 : 1.0, duration: const Duration(milliseconds: 180), curve: Curves.easeOutBack,
+          child: InkWell(borderRadius: BorderRadius.circular(17), onTap: () => setState(() => selectedCategory = cat), child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200), width: 112, padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: selectedCategory == cat ? red : Colors.white, borderRadius: BorderRadius.circular(17), border: Border.all(color: selectedCategory == cat ? red : red.withValues(alpha: .15)), boxShadow: selectedCategory == cat ? [BoxShadow(color: red.withValues(alpha: .18), blurRadius: 10, offset: const Offset(0,4))] : []),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(cat == 'All' ? Icons.grid_view_rounded : Icons.restaurant_menu, color: selectedCategory == cat ? Colors.white : red), const SizedBox(height: 6), Text(cat, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selectedCategory == cat ? Colors.white : Colors.black87))]),
+          )),
+        ))),
+      ])),
+      const SizedBox(height: 10),
+      ...menu.entries.where((e) => selectedCategory == 'All' || (posMenuCategoryByItem[e.key] ?? 'Other') == selectedCategory).map((e) => AnimatedContainer(
+        duration: const Duration(milliseconds: 200), margin: const EdgeInsets.only(bottom: 7),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: (cart[e.key] ?? 0) > 0 ? red.withValues(alpha: .35) : Colors.transparent)),
         child: ListTile(
           title: Text(e.key, style: const TextStyle(fontWeight: FontWeight.bold)),
           subtitle: Text('${widget.currency} ${e.value.toStringAsFixed(0)}'),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(onPressed: () => setState(() { final n = (cart[e.key] ?? 0) - 1; if (n <= 0) { cart.remove(e.key); } else { cart[e.key] = n; } }), icon: const Icon(Icons.remove_circle_outline, color: red)),
-            AnimatedSwitcher(duration: const Duration(milliseconds: 150), child: Text('${cart[e.key] ?? 0}', key: ValueKey(cart[e.key] ?? 0), style: const TextStyle(fontWeight: FontWeight.w900))),
+            AnimatedSwitcher(duration: const Duration(milliseconds: 170), transitionBuilder: (child, animation) => ScaleTransition(scale: animation, child: child), child: Text('${cart[e.key] ?? 0}', key: ValueKey(cart[e.key] ?? 0), style: const TextStyle(fontWeight: FontWeight.w900))),
             IconButton(onPressed: () => setState(() => cart[e.key] = (cart[e.key] ?? 0) + 1), icon: const Icon(Icons.add_circle, color: red)),
           ]),
         ),
@@ -498,6 +510,7 @@ class _HallsPageState extends State<HallsPage> {
     final n = await _nameDialog('Add Hall / Floor');
     if (n != null && n.isNotEmpty && !posHalls.contains(n)) setState(() {
       posHalls.add(n); posTables[n] = <String>[]; posOrderTakers[n] = <String>[];
+      if ((posDefaultHallByBranch[posActiveBranch] ?? '').isEmpty) posDefaultHallByBranch[posActiveBranch] = n;
     });
   }
   Future<void> _renameHall(String old) async {
@@ -506,11 +519,19 @@ class _HallsPageState extends State<HallsPage> {
       final i = posHalls.indexOf(old); posHalls[i] = n;
       posTables[n] = posTables.remove(old) ?? <String>[];
       posOrderTakers[n] = posOrderTakers.remove(old) ?? <String>[];
+      if (posDefaultHallByBranch[posActiveBranch] == old) posDefaultHallByBranch[posActiveBranch] = n;
     });
   }
   Future<void> _addTable(String hall) async {
     final n = await _nameDialog('Add Table');
     if (n != null && n.isNotEmpty && !(posTables[hall] ?? []).contains(n)) setState(() => posTables[hall]!.add(n));
+  }
+  Future<void> _adjustTableCount(String hall) async {
+    final c = TextEditingController(text: '${posTables[hall]?.length ?? 0}');
+    final count = await showDialog<int>(context: context, builder: (d) => AlertDialog(title: Text('Set table count — $hall'), content: TextField(controller: c, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Total tables')), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, int.tryParse(c.text)), child: const Text('Apply'))]));
+    c.dispose();
+    if (count == null || count < 0 || count > 500) return;
+    setState(() { final list = posTables[hall]!; while (list.length > count) { list.removeLast(); } while (list.length < count) { var n = list.length + 1; var label = 'Table $n'; while (list.contains(label)) { n++; label = 'Table $n'; } list.add(label); } });
   }
   Future<void> _renameTable(String hall, String old) async {
     final n = await _nameDialog('Rename Table', old);
@@ -527,7 +548,7 @@ class _HallsPageState extends State<HallsPage> {
         key: ValueKey(h), leading: const Icon(Icons.apartment, color: red), title: Text(h, style: const TextStyle(fontWeight: FontWeight.w900)),
         subtitle: Text('${posTables[h]?.length ?? 0} tables • ${posOrderTakers[h]?.length ?? 0} order takers'),
         trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'rename') _renameHall(h); if (v == 'delete') setState(() {
-          if (posHalls.length > 1) { posHalls.remove(h); posTables.remove(h); posOrderTakers.remove(h); }
+          if (posHalls.length > 1) { posHalls.remove(h); posTables.remove(h); posOrderTakers.remove(h); if (posDefaultHallByBranch[posActiveBranch] == h) posDefaultHallByBranch[posActiveBranch] = posHalls.first; }
         }); }, itemBuilder: (_) => const [PopupMenuItem(value: 'rename', child: Text('Rename')), PopupMenuItem(value: 'delete', child: Text('Remove'))]),
         children: [
           ...((posTables[h] ?? <String>[]).map((t) => ListTile(
@@ -537,8 +558,10 @@ class _HallsPageState extends State<HallsPage> {
               IconButton(onPressed: () => setState(() => posTables[h]!.remove(t)), icon: const Icon(Icons.delete_outline)),
             ]),
           ))),
-          Padding(padding: const EdgeInsets.all(12), child: OutlinedButton.icon(onPressed: () => _addTable(h),
-            icon: const Icon(Icons.add), label: const Text('Add Table'))),
+          Padding(padding: const EdgeInsets.all(12), child: Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(onPressed: () => _addTable(h), icon: const Icon(Icons.add), label: const Text('Add Table')),
+            OutlinedButton.icon(onPressed: () => _adjustTableCount(h), icon: const Icon(Icons.tune), label: const Text('Adjust Table Count')),
+          ])),
         ],
       ),
     )).toList()),
