@@ -1,7 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'management.dart';
 
-void main() => runApp(const DogarApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  Object? firebaseError;
+  try {
+    await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'AIzaSyAWCHUuURi_JRjE3DmTlQXJb8P87JAG5gU',
+        appId: '1:554139632266:android:de6d14a929ba07f820e373',
+        messagingSenderId: '554139632266',
+        projectId: 'committee-plus',
+      ),
+    );
+  } catch (error) {
+    firebaseError = error;
+  }
+  runApp(DogarApp(firebaseError: firebaseError));
+}
 
 const red = Color(0xFFC62828);
 List<String> get halls => posHalls;
@@ -32,7 +50,8 @@ class Order {
 }
 
 class DogarApp extends StatelessWidget {
-  const DogarApp({super.key});
+  const DogarApp({super.key, this.firebaseError});
+  final Object? firebaseError;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Dogar Foods & Sajji POS',
@@ -44,7 +63,147 @@ class DogarApp extends StatelessWidget {
       appBarTheme: const AppBarTheme(centerTitle: false, backgroundColor: Colors.white, elevation: 0),
       cardTheme: CardThemeData(elevation: 1, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
     ),
-    home: const Home(),
+    home: firebaseError == null ? const AuthGate() : FirebaseSetupError(message: firebaseError.toString()),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  @override
+  Widget build(BuildContext context) => StreamBuilder<User?>(
+    stream: FirebaseAuth.instance.authStateChanges(),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return FirebaseSetupError(message: snapshot.error.toString());
+      }
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator(color: red)));
+      }
+      return snapshot.data == null ? const LoginPage() : const Home();
+    },
+  );
+}
+
+class FirebaseSetupError extends StatelessWidget {
+  const FirebaseSetupError({super.key, required this.message});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+      mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.cloud_off, color: red, size: 54),
+        const SizedBox(height: 12),
+        const Text('Firebase connection issue', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        Text(message, textAlign: TextAlign.center),
+      ],
+    ))),
+  );
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+  @override State<LoginPage> createState() => _LoginPageState();
+}
+class _LoginPageState extends State<LoginPage> {
+  final email = TextEditingController(text: 'umairfarrukh3132@gmail.com');
+  final password = TextEditingController();
+  bool busy = false, hidePassword = true;
+  @override void dispose() { email.dispose(); password.dispose(); super.dispose(); }
+
+  String _message(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-email': return 'Email address sahi nahi hai.';
+      case 'user-not-found': return 'Is email ka Firebase account nahi mila.';
+      case 'wrong-password':
+      case 'invalid-credential': return 'Email ya password ghalat hai.';
+      case 'user-disabled': return 'Ye account disable hai.';
+      case 'too-many-requests': return 'Bohat zyada attempts. Kuch dair baad dobara koshish karein.';
+      case 'network-request-failed': return 'Internet connection check karein.';
+      case 'operation-not-allowed': return 'Firebase mein Email/Password provider enable nahi hai.';
+      default: return e.message ?? 'Login nahi ho saka. Dobara koshish karein.';
+    }
+  }
+
+  Future<void> _signIn() async {
+    if (email.text.trim().isEmpty || password.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Email aur password dono likhein.')));
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.text.trim(), password: password.text,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_message(e))));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Login error: $e')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _resetPassword() async {
+    final value = email.text.trim();
+    if (value.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pehle email address likhein.')));
+      return;
+    }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: value);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password reset email bhej di gayi hai.')));
+    } on FirebaseAuthException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_message(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(gradient: LinearGradient(
+        colors: [Color(0xff8e0000), Color(0xffc62828), Color(0xfff7f7f8)],
+        begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .42, .42],
+      )),
+      child: SafeArea(child: Center(child: SingleChildScrollView(
+        padding: const EdgeInsets.all(22),
+        child: Column(children: [
+          const SizedBox(height: 24),
+          const Icon(Icons.restaurant, color: Colors.white, size: 58),
+          const SizedBox(height: 10),
+          const Text('DOGAR FOODS & SAJJI', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const SizedBox(height: 5),
+          const Text('POINT OF SALE', style: TextStyle(color: Colors.white70, letterSpacing: 2, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 34),
+          Card(elevation: 5, child: Padding(padding: const EdgeInsets.all(20), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Welcome Back', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 5),
+              const Text('Apne registered email se sign in karein.'),
+              const SizedBox(height: 20),
+              TextField(controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username, AutofillHints.email],
+                decoration: const InputDecoration(labelText: 'Email Address', prefixIcon: Icon(Icons.email_outlined))),
+              const SizedBox(height: 12),
+              TextField(controller: password, obscureText: hidePassword, autofillHints: const [AutofillHints.password],
+                onSubmitted: (_) => _signIn(),
+                decoration: InputDecoration(labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline),
+                  suffixIcon: IconButton(onPressed: () => setState(() => hidePassword = !hidePassword),
+                    icon: Icon(hidePassword ? Icons.visibility : Icons.visibility_off)))),
+              Align(alignment: Alignment.centerRight, child: TextButton(onPressed: busy ? null : _resetPassword, child: const Text('Forgot Password?'))),
+              const SizedBox(height: 8),
+              SizedBox(height: 52, child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white),
+                onPressed: busy ? null : _signIn,
+                child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('SIGN IN', style: TextStyle(fontWeight: FontWeight.w900)),
+              )),
+              const SizedBox(height: 10),
+              const Text('Account owner/admin Firebase Authentication mein staff accounts create karein. Public sign-up band rakha gaya hai.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.black54)),
+            ],
+          ))),
+        ]),
+      ))),
+    ),
   );
 }
 
@@ -94,6 +253,7 @@ class _HomeState extends State<Home> {
         _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
         _nav(Icons.groups, 'Staff & Roles', () => open(const StaffManagementPage())),
         _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
+        _nav(Icons.logout, 'Sign Out', () { FirebaseAuth.instance.signOut(); }),
         _nav(Icons.settings, 'Restaurant Settings', () async {
           final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
             builder: (_) => PosSettingsPage(name: restaurant, currency: currency, address: posRestaurantAddress, phone: posRestaurantPhone)));
