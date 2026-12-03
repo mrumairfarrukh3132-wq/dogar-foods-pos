@@ -608,7 +608,8 @@ class ReportsPage extends StatelessWidget {
         }
       }
     }
-    final sajjiEquivalent = fullSajji + (halfSajji * 0.5) + (quarterSajji * 0.25);\n    final itemNames = itemQuantities.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final sajjiEquivalent = fullSajji + (halfSajji * 0.5) + (quarterSajji * 0.25);
+    final itemNames = itemQuantities.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return Scaffold(
       appBar: AppBar(title: const Text('Daily Sales & Items Reports')),
       body: ListView(padding: const EdgeInsets.all(12), children: [
