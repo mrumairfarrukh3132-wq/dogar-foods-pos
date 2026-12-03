@@ -471,7 +471,7 @@ class _FloorStaffPageState extends State<FloorStaffPage> {
         children: floorOrderTakers[h]!.map((n) => ListTile(
           title: Text(n),
           trailing: Wrap(children: [
-            IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () async { final c = TextEditingController(text: n); final v = await showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Rename Order Taker'), content: TextField(controller: c), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save'))])); c.dispose(); if (v != null && v.isNotEmpty && !floorOrderTakers[h]!.contains(v)) setState(() { final i = floorOrderTakers[h]!.indexOf(n); floorOrderTakers[h]![i] = v; if (served == n) served = v; }); }),
+            IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () async { final c = TextEditingController(text: n); final v = await showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Rename Order Taker'), content: TextField(controller: c), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save'))])); c.dispose(); if (v != null && v.isNotEmpty && !floorOrderTakers[h]!.contains(v)) setState(() { final i = floorOrderTakers[h]!.indexOf(n); floorOrderTakers[h]![i] = v; }); }),
             IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => floorOrderTakers[h]!.remove(n))),
           ]),
         )).toList(),
