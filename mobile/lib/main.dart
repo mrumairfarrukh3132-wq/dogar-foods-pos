@@ -62,7 +62,7 @@ class _HomeState extends State<Home> {
   void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
     Order? running;
     for (final current in orders) {
-      if (!current.completed && current.type == o.type && current.hall == o.hall && current.table == o.table && current.served == o.served) { running = current; break; }
+      if (o.type == 'Dine-in' && !current.completed && current.type == o.type && current.hall == o.hall && current.table == o.table && current.served == o.served) { running = current; break; }
     }
     setState(() {
       if (running != null) { running.mergeItems(o); }
@@ -88,6 +88,7 @@ class _HomeState extends State<Home> {
           child: Text('DOGAR POS\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
         )),
         _nav(Icons.add_shopping_cart, 'New Order', newOrder),
+        _nav(Icons.store, 'Branches', () => open(const BranchManagementPage())),
         _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
         _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
         _nav(Icons.groups, 'Staff & Roles', () => open(const StaffManagementPage())),
@@ -214,7 +215,8 @@ class _NewOrderState extends State<NewOrder> {
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17),
         border: Border.all(color: red.withValues(alpha: .16))),
       child: DropdownButtonFormField<String>(
-        initialValue: value, isExpanded: true, icon: const Icon(Icons.keyboard_arrow_down_rounded, color: red, size: 28),
+        initialValue: options.contains(value) ? value : null, isExpanded: true, borderRadius: BorderRadius.circular(18), menuMaxHeight: 320,
+        icon: const Icon(Icons.keyboard_arrow_down_rounded, color: red, size: 28),
         decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon, color: red), border: InputBorder.none),
         items: options.map((v) => DropdownMenuItem(value: v, child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)))).toList(),
         onChanged: change,
@@ -228,7 +230,7 @@ class _NewOrderState extends State<NewOrder> {
       _selector('Order Type', type, ['Dine-in', 'Takeaway', 'Delivery', 'Online'], (v) => setState(() => type = v ?? type), Icons.storefront),
       AnimatedSwitcher(duration: const Duration(milliseconds: 240), child: type == 'Dine-in'
         ? Column(key: const ValueKey('dine'), children: [
-            _selector('Hall / Floor', hall, halls, (v) => setState(() => hall = v ?? hall), Icons.apartment),
+            _selector('Hall / Floor', hall, halls, (v) => setState(() { hall = v ?? hall; final ts = posTables[hall] ?? <String>[]; table = ts.isNotEmpty ? ts.first : ''; final staff = floorOrderTakers[hall] ?? <String>[]; served = staff.isNotEmpty ? staff.first : ''; }), Icons.apartment),
             _selector('Table', table, posTables[hall] ?? <String>[], (v) => setState(() => table = v ?? table), Icons.table_restaurant),
           ])
         : const SizedBox.shrink(key: ValueKey('other'))),
@@ -468,7 +470,10 @@ class _FloorStaffPageState extends State<FloorStaffPage> {
         title: Text(h), subtitle: Text('${floorOrderTakers[h]!.length} staff'),
         children: floorOrderTakers[h]!.map((n) => ListTile(
           title: Text(n),
-          trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => floorOrderTakers[h]!.remove(n))),
+          trailing: Wrap(children: [
+            IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () async { final c = TextEditingController(text: n); final v = await showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Rename Order Taker'), content: TextField(controller: c), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save'))])); c.dispose(); if (v != null && v.isNotEmpty && !floorOrderTakers[h]!.contains(v)) setState(() { final i = floorOrderTakers[h]!.indexOf(n); floorOrderTakers[h]![i] = v; if (served == n) served = v; }); }),
+            IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => floorOrderTakers[h]!.remove(n))),
+          ]),
         )).toList(),
       )),
     ]),
@@ -522,7 +527,7 @@ class _HallsPageState extends State<HallsPage> {
         key: ValueKey(h), leading: const Icon(Icons.apartment, color: red), title: Text(h, style: const TextStyle(fontWeight: FontWeight.w900)),
         subtitle: Text('${posTables[h]?.length ?? 0} tables • ${posOrderTakers[h]?.length ?? 0} order takers'),
         trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'rename') _renameHall(h); if (v == 'delete') setState(() {
-          posHalls.remove(h); posTables.remove(h); posOrderTakers.remove(h);
+          if (posHalls.length > 1) { posHalls.remove(h); posTables.remove(h); posOrderTakers.remove(h); }
         }); }, itemBuilder: (_) => const [PopupMenuItem(value: 'rename', child: Text('Rename')), PopupMenuItem(value: 'delete', child: Text('Remove'))]),
         children: [
           ...((posTables[h] ?? <String>[]).map((t) => ListTile(
