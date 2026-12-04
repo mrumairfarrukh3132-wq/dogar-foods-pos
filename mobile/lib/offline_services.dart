@@ -11,9 +11,8 @@ class PosOfflineStore {
   static const _configFile = 'configuration.json';
 
   static Future<Directory> dataDirectory() async {
-    Directory? base;
-    try { base = await getExternalStorageDirectory(); } catch (_) {}
-    base ??= await getApplicationDocumentsDirectory();
+    // App-private persistent storage survives back navigation and process termination.
+    final base = await getApplicationSupportDirectory();
     final dir = Directory('${base.path}/$_folderName');
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
