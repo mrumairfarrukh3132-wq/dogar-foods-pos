@@ -71,10 +71,9 @@ class PosOfflineStore {
       final id = (row['localId'] ?? '').toString();
       if (id.isEmpty || row['syncStatus'] == 'synced') continue;
       try {
-        await FirebaseFirestore.instance
-            .collection('dogar_pos_orders')
-            .doc(id)
-            .set(row, SetOptions(merge: true));
+        final document = FirebaseFirestore.instance.collection('dogar_pos_orders').doc(id);
+        await document.set(row, SetOptions(merge: true));
+        await document.get(const GetOptions(source: Source.server));
         row['syncStatus'] = 'synced';
         synced++;
       } catch (_) {
