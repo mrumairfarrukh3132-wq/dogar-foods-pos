@@ -335,45 +335,71 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     const seenKey = 'dogar_pos_first_run_guide_v2_local_owner';
     if (prefs.getBool(seenKey) == true || !mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final action = await showDialog<String>(
-        context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Restaurant POS mein khush aamdeed!'),
-          content: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Text('Pehli dafa istemal se pehle Owner ye setup isi tarteeb se mukammal kare:'),
-              SizedBox(height: 12),
-              _FirstRunStep(number: '1', title: 'Restaurant Settings', detail: 'Restaurant ka naam, logo, address, phone aur currency set karein.'),
-              _FirstRunStep(number: '2', title: 'Branches', detail: 'Apni tamam branches add karein aur active branch select karein.'),
-              _FirstRunStep(number: '3', title: 'Floors aur Halls', detail: 'Har branch ke Ground Floor, Basement ya doosre halls banayein.'),
-              _FirstRunStep(number: '4', title: 'Tables', detail: 'Har hall ke andar tables add karein aur unke naam/number check karein.'),
-              _FirstRunStep(number: '5', title: 'Menu Categories', detail: 'Food, Drinks, BBQ aur doosri menu categories banayein.'),
-              _FirstRunStep(number: '6', title: 'Menu Items & Prices', detail: 'Items, prices aur kitchen preparation time add karein.'),
-              _FirstRunStep(number: '7', title: 'Order Takers', detail: 'Har floor ke Order Takers ke naam add karein; login/password nahi chahiye.'),
-              _FirstRunStep(number: '8', title: 'Table Assignments', detail: 'Har Order Taker ko uski zimmedari wali tables assign karein.'),
-              _FirstRunStep(number: '9', title: 'Opening Cash', detail: 'Shift ka opening cash aur basic cash settings set karein.'),
-              _FirstRunStep(number: '10', title: 'Sample Order', detail: 'Aik test order bana kar items, table aur Order Taker check karein.'),
-              _FirstRunStep(number: '11', title: 'KOT & Final Bill', detail: 'Kitchen KOT, completion aur final bill ka flow test karein.'),
-              _FirstRunStep(number: '12', title: 'Backup & Data Safety', detail: 'Automatic backup list dekhein aur aik portable backup export karein.'),
-              SizedBox(height: 10),
-              Text('Zaroori: POS ka local data internet ke baghair save hota hai. Backup folder aur printer ki compatibility check karte rahein.', style: TextStyle(color: Colors.red, fontSize: 12, height: 1.4)),
-            ],
-          )),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, 'skip'), child: const Text('Baad mein')),
-            OutlinedButton(onPressed: () => Navigator.pop(dialogContext, 'guide'), child: const Text('Mukammal Guide')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, 'start'), child: const Text('App Shuru Karein')),
-          ],
-        ),
-      );
-      if (action != null) await prefs.setBool(seenKey, true);
-      if (action == 'guide' && mounted) open(const PosHowToUsePage());
+      open(OwnerSetupWizardPage(
+        onOpenStep: _openSetupStep,
+        onComplete: () async {
+          await prefs.setBool(seenKey, true);
+        },
+      ));
     });
+  }
+
+  Future<void> _openSetupStep(int step) async {
+    switch (step) {
+      case 0:
+        final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
+          builder: (_) => PosSettingsPage(name: restaurant, currency: currency,
+            address: posRestaurantAddress, phone: posRestaurantPhone,
+            logoBase64: posRestaurantLogoBase64, displayText: posRestaurantDisplayText)));
+        if (v != null && mounted) {
+          setState(() {
+            restaurant = v.name; currency = v.currency;
+            posRestaurantName = v.name; posCurrency = v.currency;
+            posRestaurantAddress = v.address; posRestaurantPhone = v.phone;
+            posRestaurantLogoBase64 = v.logoBase64; posRestaurantDisplayText = v.displayText;
+          });
+          await posSaveConfiguration();
+        }
+        break;
+      case 1:
+        open(BranchManagementPage(usedBranches: orders.map((o) => o.branch).toSet()));
+        break;
+      case 2:
+      case 3:
+        open(const HallsPage());
+        break;
+      case 4:
+      case 5:
+        open(const MenuManagementPage());
+        break;
+      case 6:
+      case 7:
+        open(const FloorStaffPage());
+        break;
+      case 8:
+        open(SalesCashControlPage(orders: activeBranchOrders, currency: currency));
+        break;
+      case 9:
+        newOrder();
+        break;
+      case 10:
+        open(KitchenPage(
+          orders: activeBranchOrders.where((o) => !o.completed && !o.cancelled).toList(),
+          defaultFloor: posDefaultHallByBranch[posActiveBranch] ?? posCashierDefaultHall,
+          onKotSent: (o) { setState(() { o.kotSent = true; o.kotSentAt = DateTime.now(); }); _persistLocalOrders(); },
+          onCancel: _cancelOrder,
+          onComplete: (group) { final completedAt = DateTime.now(); setState(() { for (final o in group) { o.completed = true; o.completedAt = completedAt; } }); _persistLocalOrders(); },
+        ));
+        break;
+      case 11:
+        open(BackupRestorePage(orders: orders, onRestored: (items) {
+          setState(() { orders..clear()..addAll(items); next = (orders.map((o) => o.no).fold<int>(1000, (a,b) => a>b?a:b))+1; });
+          _persistLocalOrders();
+        }));
+        break;
+    }
   }
 
   Future<void> _cancelOrder(Order order) async {
@@ -1305,6 +1331,82 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
           kot.isEmpty ? const Center(child: Text('Abhi Kitchen KOT mein koi order nahi'))
             : ListView(padding: const EdgeInsets.all(12), children: kot.map((o) => _orderCard(o, pending: false)).toList()),
         ])),
+      ]),
+    );
+  }
+}
+
+class OwnerSetupWizardPage extends StatefulWidget {
+  const OwnerSetupWizardPage({super.key, required this.onOpenStep, required this.onComplete});
+  final Future<void> Function(int step) onOpenStep;
+  final Future<void> Function() onComplete;
+  @override State<OwnerSetupWizardPage> createState() => _OwnerSetupWizardPageState();
+}
+
+class _OwnerSetupWizardPageState extends State<OwnerSetupWizardPage> {
+  static const _steps = <Map<String, dynamic>>[
+    {'title':'Restaurant Settings','detail':'Restaurant ka naam, logo, address, phone aur currency set karein.','action':'Settings kholein','optional':false},
+    {'title':'Branches','detail':'Apni branches add karein. Agar sirf aik branch hai to existing Main Branch use kar sakte hain.','action':'Branches kholein','optional':true},
+    {'title':'Floors aur Halls','detail':'Har branch ke Ground Floor, Basement ya doosre halls banayein.','action':'Floors / Halls kholein','optional':false},
+    {'title':'Tables','detail':'Har hall ke andar tables add karein aur unke naam/number check karein.','action':'Tables kholein','optional':false},
+    {'title':'Menu Categories','detail':'Food, Drinks, BBQ aur doosri menu categories banayein.','action':'Menu kholein','optional':false},
+    {'title':'Menu Items, Prices aur Prep Time','detail':'Har item ka naam, price, category aur kitchen preparation time enter karein.','action':'Menu Items kholein','optional':false},
+    {'title':'Order Takers','detail':'Order Takers ke naam add karein. Kisi staff ko login ya password ki zaroorat nahi.','action':'Order Takers kholein','optional':false},
+    {'title':'Table Assignments','detail':'Har Order Taker ko uski zimmedari wali tables assign karein.','action':'Assignments kholein','optional':false},
+    {'title':'Opening Cash aur Basic Settings','detail':'Shift ka opening cash aur cash settings set karein.','action':'Cash Control kholein','optional':false},
+    {'title':'Sample Test Order','detail':'Aik test order bana kar items, table aur Order Taker attribution check karein.','action':'Test Order banayein','optional':true},
+    {'title':'KOT aur Final Bill Test','detail':'Test order kitchen bhejein, KOT status check karein aur table ka final bill verify karein.','action':'Kitchen kholein','optional':true},
+    {'title':'Backup aur Data Safety','detail':'Automatic backup list dekhein aur aik portable backup export karein.','action':'Backup & Restore kholein','optional':false},
+  ];
+  int index = 0;
+  bool busy = false;
+  Future<void> _next() async {
+    if (index == _steps.length - 1) {
+      setState(() => busy = true);
+      await widget.onComplete();
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    setState(() => index++);
+  }
+  Future<void> _openCurrent() async {
+    setState(() => busy = true);
+    await widget.onOpenStep(index);
+    if (mounted) setState(() => busy = false);
+  }
+  @override Widget build(BuildContext context) {
+    final step = _steps[index];
+    final progress = (index + 1) / _steps.length;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Dogar POS — Pehli Dafa Setup'),
+        leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context))),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        Row(children: [
+          Expanded(child: Text('Step ${index + 1} / ${_steps.length}', style: const TextStyle(fontWeight: FontWeight.w800))),
+          Text('${(progress * 100).round()}%', style: const TextStyle(color: posRed, fontWeight: FontWeight.w900)),
+        ]),
+        const SizedBox(height: 10),
+        ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: progress, minHeight: 9, backgroundColor: const Color(0xFFEDEDED), color: posRed)),
+        const SizedBox(height: 28),
+        Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), boxShadow: const [BoxShadow(color: Color(0x12000000), blurRadius: 16, offset: Offset(0, 5))]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('STEP ${index + 1}', style: const TextStyle(color: posRed, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+          const SizedBox(height: 12),
+          Text(step['title'] as String, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          Text(step['detail'] as String, style: const TextStyle(fontSize: 16, height: 1.55)),
+          const SizedBox(height: 20),
+          SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: busy ? null : _openCurrent, icon: const Icon(Icons.open_in_new), label: Text(step['action'] as String))),
+          if (step['optional'] == true) const Padding(padding: EdgeInsets.only(top: 10), child: Text('Ye step optional hai; agar abhi zaroorat nahi to Skip kar sakte hain.', style: TextStyle(color: Colors.black54, fontSize: 12))),
+        ])),
+        const SizedBox(height: 18),
+        Row(children: [
+          Expanded(child: OutlinedButton.icon(onPressed: index == 0 || busy ? null : () => setState(() => index--), icon: const Icon(Icons.arrow_back), label: const Text('Back'))),
+          const SizedBox(width: 10),
+          Expanded(child: FilledButton.icon(onPressed: busy ? null : _next, icon: Icon(index == _steps.length - 1 ? Icons.check : Icons.arrow_forward), label: Text(index == _steps.length - 1 ? 'Complete Setup' : 'Save & Continue'))),
+        ]),
+        if (step['optional'] == true && index < _steps.length - 1)
+          Center(child: TextButton(onPressed: busy ? null : _next, child: const Text('Skip optional step'))),
+        Center(child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Baad mein — progress saved on this screen'))),
       ]),
     );
   }
