@@ -1,11 +1,7 @@
 name: Dogar POS Latest Verification APK
 on:
-  push:
-    branches: [main]
-    paths:
-      - "mobile/**"
-      - ".github/workflows/dogar-pos-android-verify.yml"
-  workflow_dispatch:
+  workflow_dispatch
+
 permissions:
   contents: read
 jobs:
