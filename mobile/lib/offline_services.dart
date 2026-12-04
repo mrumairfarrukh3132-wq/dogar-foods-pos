@@ -61,7 +61,7 @@ class PosOfflineStore {
     final file = await _file(name);
     final temp = File('${file.path}.tmp');
     await temp.writeAsString(jsonEncode(value), flush: true);
-    if (await file.exists()) await file.delete();
+    // On Android/Linux rename replaces the target atomically after the flushed temp write.
     await temp.rename(file.path);
   }
 
