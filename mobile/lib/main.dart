@@ -1323,7 +1323,7 @@ class PosHowToUsePage extends StatelessWidget {
 
   static const List<Map<String, dynamic>> _chapters = [
     {'icon': Icons.play_circle_outline, 'title': '1. App ka pehla istemal', 'steps': [
-      'App kholne ke baad apne authorized staff account se sign in karein. Agar access na mile to Owner/Manager se account authorize karwayein.',
+      'App kholte hi Owner dashboard nazar aata hai. Kisi email, password ya internet login ki zaroorat nahi.',
       'Home screen par sales aur pending orders ka overview hota hai. Neeche navigation bar se Home, Orders, Kitchen aur Reports ke darmiyan ja sakte hain.',
       'Side menu kholne ke liye top-left menu icon par tap karein. Yahan management, settings aur How to Use This App milenge.',
       'Har kaam ke baad screen par Save/Done/Complete jaisa button aaye to usay zaroor press karein.'
