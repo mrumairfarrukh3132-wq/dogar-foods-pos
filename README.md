@@ -11,7 +11,7 @@ Offline-first Flutter Android POS for Dogar Foods & Sajji.
 - Local order and configuration files are stored in the app's private device storage.
 - Local folder name: Dogar POS.
 - Managed folders are created for Database, Backups, Daily Reports, Sales Reports, Item Reports, Bills, KOT Records, Restaurant Logo, Exported Data and Restore History.
-- Automatic timestamped backup snapshots are created locally while the app is running; the app currently saves its working data every 5 seconds and keeps the newest 30 automatic backup files.
+- Automatic timestamped backup snapshots are created locally while the app is running; the app currently saves its working data every 5 seconds and creates a verified automatic backup after each save (with an additional 10-second backup timer), keeping the newest 30 automatic backup files.
 - Owner can view and restore automatic backups from Backup & Restore, and can import/export portable JSON backups.
 
 ## Existing POS functionality to preserve
