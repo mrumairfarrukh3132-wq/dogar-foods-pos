@@ -37,7 +37,7 @@ final List<Map<String, dynamic>> posCashExpenses = [];
 
 
 class Order {
-  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.syncStatus = 'pending', this.expectedMinutes = 10}) : createdAt = createdAt ?? DateTime.now();
+  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.kotSent = false, DateTime? completedAt, this.syncStatus = 'pending', this.expectedMinutes = 10}) : createdAt = createdAt ?? DateTime.now(), completedAt = completedAt;
   factory Order.fromJson(Map<String, dynamic> json) => Order(
     (json['no'] as num).toInt(), json['type'] as String? ?? 'Dine-in',
     json['branch'] as String? ?? 'Main Branch', json['hall'] as String? ?? '—',
@@ -49,6 +49,8 @@ class Order {
     json['currency'] as String? ?? 'PKR',
     createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
     completed: json['completed'] == true,
+    kotSent: json['kotSent'] == true,
+    completedAt: DateTime.tryParse(json['completedAt']?.toString() ?? ''),
     syncStatus: json['syncStatus'] as String? ?? 'pending',
     expectedMinutes: (json['expectedMinutes'] as num? ?? 10).toInt(),
   );
@@ -58,7 +60,7 @@ class Order {
     'subtotal': subtotal, 'discount': discount, 'discountGivenBy': discountGivenBy,
     'discountFor': discountFor, 'discountReason': discountReason, 'total': total,
     'currency': currency, 'createdAt': createdAt.toIso8601String(),
-    'completed': completed, 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes,
+    'completed': completed, 'kotSent': kotSent, 'completedAt': completedAt?.toIso8601String(), 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes,
   };
   final int no;
   final String type, branch, hall, table, served, currency;
@@ -67,7 +69,8 @@ class Order {
   String discountGivenBy, discountFor, discountReason;
   double total;
   DateTime createdAt;
-  bool completed;
+  bool completed, kotSent;
+  DateTime? completedAt;
   String syncStatus;
   int expectedMinutes;
   int get minutesLate => (DateTime.now().difference(createdAt).inMinutes - expectedMinutes).clamp(0, 100000);
@@ -498,8 +501,13 @@ class _HomeState extends State<Home> {
     final pages = <Widget>[
       _dashboard(),
       OrdersPage(orders: activeBranchOrders),
-      KitchenPage(orders: activeBranchOrders.where((o) => !o.completed).toList()),
-      CompleteOrdersPage(orders: activeBranchOrders, onComplete: (o) { setState(() => o.completed = true); _persistLocalOrders(); }),
+      KitchenPage(
+        orders: activeBranchOrders.where((o) => !o.completed).toList(),
+        defaultFloor: posDefaultHallByBranch[posActiveBranch] ?? posCashierDefaultHall,
+        onKotSent: (o) { setState(() => o.kotSent = true); _persistLocalOrders(); },
+        onComplete: (o) { setState(() { o.completed = true; o.completedAt = DateTime.now(); }); _persistLocalOrders(); },
+      ),
+      CompleteOrdersPage(orders: activeBranchOrders.where((o) => o.completed).toList()),
       ReportsPage(orders: activeBranchOrders, currency: currency),
     ];
     return Scaffold(
@@ -594,14 +602,14 @@ class _HomeState extends State<Home> {
         SizedBox(height: 5), Text('Orders • Kitchen • Billing • Service', style: TextStyle(color: Colors.white70)),
       ]),
     ),
-    const SizedBox(height: 16),
+    const SizedBox(height: 12),
+    _liveTablesSection(),
+    const SizedBox(height: 14),
     Row(children: [
       Expanded(child: _stat('BRANCH ORDERS', '${activeBranchOrders.length}', Icons.receipt_long)),
       const SizedBox(width: 10),
       Expanded(child: _stat('TOTAL SALES', '$currency ${sales.toStringAsFixed(0)}', Icons.payments)),
     ]),
-    const SizedBox(height: 18),
-    _liveTablesSection(),
     const SizedBox(height: 20),
     const Text('QUICK ACTIONS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
     const SizedBox(height: 10),
@@ -645,7 +653,7 @@ class _HomeState extends State<Home> {
         borderRadius: BorderRadius.circular(17),
         child: InkWell(
           borderRadius: BorderRadius.circular(17),
-          onTap: () => open(KitchenPage(orders: [o])),
+          onTap: () => setState(() => tab = 2),
           child: Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
@@ -794,13 +802,13 @@ class _NewOrderState extends State<NewOrder> {
     AnimatedContainer(
       duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic,
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17),
         border: Border.all(color: red.withValues(alpha: .16))),
       child: DropdownButtonFormField<String>(
-        initialValue: options.contains(value) ? value : null, isExpanded: true, borderRadius: BorderRadius.circular(18), menuMaxHeight: 320,
+        initialValue: options.contains(value) ? value : null, isExpanded: true, borderRadius: BorderRadius.circular(14), menuMaxHeight: 240,
         icon: const Icon(Icons.keyboard_arrow_down_rounded, color: red, size: 28),
-        decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon, color: red), border: InputBorder.none),
+        decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon, color: red, size: 20), contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9), border: InputBorder.none),
         items: options.map((v) => DropdownMenuItem(value: v, child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)))).toList(),
         onChanged: change,
       ),
@@ -1004,63 +1012,112 @@ class BillPage extends StatelessWidget {
 }
 
 
-class CompleteOrdersPage extends StatefulWidget {
-  const CompleteOrdersPage({super.key, required this.orders, required this.onComplete});
+class CompleteOrdersPage extends StatelessWidget {
+  const CompleteOrdersPage({super.key, required this.orders});
   final List<Order> orders;
-  final ValueChanged<Order> onComplete;
-  @override State<CompleteOrdersPage> createState() => _CompleteOrdersPageState();
-}
-class _CompleteOrdersPageState extends State<CompleteOrdersPage> {
-  String query = '';
   @override Widget build(BuildContext context) {
-    final pending = widget.orders.where((o) => !o.completed && ('${o.no} ${o.hall} ${o.table} ${o.served} ${o.type}'.toLowerCase().contains(query.toLowerCase()))).toList();
-    final grouped = <String, List<Order>>{};
-    for (final h in halls) { final list = pending.where((o) => o.hall == h).toList(); if (list.isNotEmpty) grouped[h] = list; }
-    final other = pending.where((o) => !halls.contains(o.hall)).toList();
-    if (other.isNotEmpty) grouped['Takeaway / Delivery / Online'] = other;
-    return Scaffold(appBar: AppBar(title: const Text('Complete Orders')), body: Column(children: [
-      Padding(padding: const EdgeInsets.all(12), child: TextField(onChanged: (v) => setState(() => query = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search order / hall / table / taker'))),
-      Expanded(child: pending.isEmpty ? const Center(child: Text('No pending kitchen orders')) : ListView(padding: const EdgeInsets.all(12), children: grouped.entries.expand((g) => <Widget>[
-        Padding(padding: const EdgeInsets.all(8), child: Text('${g.key} • ${g.value.length} pending', style: const TextStyle(color: Color(0xffc62828), fontWeight: FontWeight.w900))),
-        ...g.value.map((o) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('KOT #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
-          Text('Branch: ${o.branch} • Hall: ${o.hall} • Table: ${o.table}'),
-          Text('Order Taker: ${o.served}'),
-          const Divider(),
-          ...o.items.entries.map((e) => Text('${e.value} × ${e.key}')),
-          Text('Bill Total: ${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
-          Row(children: [
-            TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))), child: const Text('View KOT')),
-            const Spacer(),
-            FilledButton(onPressed: () async {
-              final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BillPage(o)));
-              if (ok == true) { widget.onComplete(o); setState(() {}); }
-            }, child: const Text('Complete Order')),
-          ]),
-        ])))),
-      ]).toList())),
-    ]));
+    final recent = [...orders]..sort((a,b) => (b.completedAt ?? b.createdAt).compareTo(a.completedAt ?? a.createdAt));
+    final visible = recent.take(50).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Recently Completed Orders')),
+      body: visible.isEmpty ? const Center(child: Text('Abhi koi completed order nahi hai')) : ListView.builder(
+        padding: const EdgeInsets.all(12), itemCount: visible.length,
+        itemBuilder: (context, i) {
+          final o = visible[i];
+          return Card(child: ListTile(
+            leading: const CircleAvatar(backgroundColor: Color(0xFFE8F5E9), child: Icon(Icons.check, color: Colors.green)),
+            title: Text('Order #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
+            subtitle: Text('${o.hall} / ${o.table} • ${o.served} • Completed: ${(o.completedAt ?? o.createdAt).toLocal()}'),
+            trailing: Text('${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BillPage(o))),
+          ));
+        },
+      ),
+    );
   }
 }
 
-class KitchenPage extends StatelessWidget {
-  const KitchenPage({super.key, required this.orders});
+class KitchenPage extends StatefulWidget {
+  const KitchenPage({super.key, required this.orders, required this.defaultFloor, required this.onKotSent, required this.onComplete});
   final List<Order> orders;
-  @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Kitchen KOT Queue')),
-    body: orders.isEmpty ? const Center(child: Text('No kitchen tickets yet')) : ListView(
-      padding: const EdgeInsets.all(12),
-      children: orders.map((o) => Card(child: ListTile(
-        leading: const Icon(Icons.soup_kitchen, color: red),
-        title: Text('KOT #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
-        subtitle: Text('${o.hall} / ${o.table} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed • ETA ${o.expectedMinutes}m • ${o.minutesLate}m late • ${o.items.entries.map((e) => '${e.value}× ${e.key}').join(', ')}'),
-        trailing: o.minutesLate >= 5 ? const Icon(Icons.warning_rounded, color: Colors.red, size: 28) : (o.minutesLate >= 1 ? const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange, size: 26) : null),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
-      ))).toList(),
-    ),
-  );
+  final String defaultFloor;
+  final ValueChanged<Order> onKotSent;
+  final ValueChanged<Order> onComplete;
+  @override State<KitchenPage> createState() => _KitchenPageState();
 }
+class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStateMixin {
+  late final TabController tabs = TabController(length: 2, vsync: this);
+  String query = '';
+  @override void dispose() { tabs.dispose(); super.dispose(); }
 
+  bool _matches(Order o) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return '${o.no} ${o.hall} ${o.table} ${o.served} ${o.type}'.toLowerCase().contains(q);
+  }
+
+  Widget _orderCard(Order o, {required bool pending}) => Card(
+    child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: Text('Order #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+        if (o.minutesLate >= 5) const Icon(Icons.warning_rounded, color: Colors.red)
+        else if (o.minutesLate >= 1) const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange),
+      ]),
+      const SizedBox(height: 5),
+      Text('Floor: ${o.hall} • Table: ${o.table} • Order Taker: ${o.served}'),
+      Text('Elapsed ${DateTime.now().difference(o.createdAt).inMinutes} min • Ready in ${o.expectedMinutes} min • ${o.minutesLate} min late'),
+      const Divider(),
+      ...o.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('${e.value} × ${e.key}'))),
+      const SizedBox(height: 8),
+      Row(children: [
+        TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))), icon: const Icon(Icons.receipt_long), label: const Text('View KOT')),
+        const Spacer(),
+        if (pending)
+          FilledButton.icon(onPressed: () {
+            widget.onKotSent(o);
+            tabs.animateTo(1);
+          }, icon: const Icon(Icons.soup_kitchen), label: const Text('Send to Kitchen'))
+        else
+          FilledButton(onPressed: () async {
+            final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BillPage(o)));
+            if (ok == true) widget.onComplete(o);
+          }, child: const Text('Complete Order')),
+      ]),
+    ])),
+  );
+
+  @override Widget build(BuildContext context) {
+    final pending = widget.orders.where((o) => !o.kotSent && o.hall == widget.defaultFloor && _matches(o)).toList()
+      ..sort((a,b) => b.createdAt.compareTo(a.createdAt));
+    final kot = widget.orders.where((o) => o.kotSent && _matches(o)).toList()
+      ..sort((a,b) => a.createdAt.compareTo(b.createdAt));
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Kitchen'),
+        bottom: TabBar(controller: tabs, labelColor: red, unselectedLabelColor: Colors.black54, indicatorColor: red, tabs: [
+          Tab(text: 'Pending Orders (${pending.length})'),
+          Tab(text: 'Kitchen KOT (${kot.length})'),
+        ]),
+      ),
+      body: Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 6), child: TextField(
+          onChanged: (v) => setState(() => query = v),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search, color: red),
+            hintText: 'Search bill no, order taker, table...',
+            suffixIcon: query.isEmpty ? null : IconButton(onPressed: () => setState(() => query = ''), icon: const Icon(Icons.close)),
+          ),
+        )),
+        Expanded(child: TabBarView(controller: tabs, children: [
+          pending.isEmpty ? Center(child: Text(query.isEmpty ? 'Default floor (${widget.defaultFloor}) par koi pending order nahi' : 'Koi matching pending order nahi mila'))
+            : ListView(padding: const EdgeInsets.all(12), children: pending.map((o) => _orderCard(o, pending: true)).toList()),
+          kot.isEmpty ? const Center(child: Text('Abhi Kitchen KOT mein koi order nahi'))
+            : ListView(padding: const EdgeInsets.all(12), children: kot.map((o) => _orderCard(o, pending: false)).toList()),
+        ])),
+      ]),
+    );
+  }
+}
 
 class FloorStaffPage extends StatefulWidget {
   const FloorStaffPage({super.key});
