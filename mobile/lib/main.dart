@@ -146,6 +146,24 @@ class DogarApp extends StatelessWidget {
           fontSize: 11,
         )),
       ),
+      dropdownButtonTheme: DropdownButtonThemeData(
+        dropdownColor: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        menuMaxHeight: 360,
+        elevation: 8,
+        style: const TextStyle(color: Color(0xFF292929), fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: Colors.white, surfaceTintColor: Colors.transparent, elevation: 8,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        textStyle: const TextStyle(color: Color(0xFF292929), fontWeight: FontWeight.w600),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white, surfaceTintColor: Colors.transparent, elevation: 12,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        titleTextStyle: const TextStyle(color: Color(0xFF292929), fontSize: 22, fontWeight: FontWeight.w900),
+        contentTextStyle: const TextStyle(color: Color(0xFF555555), fontSize: 15),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true, fillColor: const Color(0xFFFAFAFA),
         contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
