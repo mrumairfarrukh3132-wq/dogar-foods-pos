@@ -61,7 +61,7 @@ Future<void> posSaveConfiguration() async {
     'orderTakerTablesByBranch': posOrderTakerTablesByBranch,
     'defaultHallByBranch': posDefaultHallByBranch,
     'menu': posMenu, 'menuPrepMinutes': posMenuPrepMinutes, 'menuCategories': posMenuCategories,
-    'menuCategoryByItem': posMenuCategoryByItem,
+    'menuCategoryByItem': posMenuCategoryByItem, 'menuCategoryIcons': posMenuCategoryIcons,
     'printerMode': posPrinterMode, 'billPrinter': posBillPrinter,
     'kotPrinter': posKotPrinter, 'printerConnection': posPrinterConnection,
     'staffProfiles': posStaffProfiles, 'openingCash': posOpeningCash,
@@ -73,11 +73,80 @@ final List<String> posMenuCategories=['Food','Drinks','Other'];
 final Map<String,double> posMenu={};
 final Map<String,int> posMenuPrepMinutes={};
 final Map<String,String> posMenuCategoryByItem={};
+final Map<String,String> posMenuCategoryIcons={'Food':'restaurant','Drinks':'local_cafe','Other':'category'};
+String posDefaultCategoryIcon(String name) {
+ final n=name.toLowerCase();
+ if(n.contains('drink')||n.contains('beverage')||n.contains('juice')||n.contains('tea')||n.contains('coffee')) return 'local_cafe';
+ if(n.contains('fast')||n.contains('burger')||n.contains('pizza')||n.contains('sandwich')) return 'fastfood';
+ if(n.contains('dessert')||n.contains('sweet')||n.contains('cake')||n.contains('ice cream')) return 'cake';
+ if(n.contains('bbq')||n.contains('grill')||n.contains('sajji')) return 'outdoor_grill';
+ if(n.contains('breakfast')||n.contains('egg')) return 'egg_alt';
+ if(n.contains('rice')||n.contains('biryani')) return 'rice_bowl';
+ if(n.contains('seafood')||n.contains('fish')) return 'set_meal';
+ if(n.contains('snack')) return 'tapas';
+ return 'restaurant';
+}
+IconData posCategoryIcon(String? key) {
+ switch(key) {
+  case 'fastfood': return Icons.fastfood;
+  case 'local_cafe': return Icons.local_cafe;
+  case 'cake': return Icons.cake;
+  case 'outdoor_grill': return Icons.outdoor_grill;
+  case 'egg_alt': return Icons.egg_alt;
+  case 'rice_bowl': return Icons.rice_bowl;
+  case 'set_meal': return Icons.set_meal;
+  case 'tapas': return Icons.tapas;
+  case 'local_pizza': return Icons.local_pizza;
+  case 'lunch_dining': return Icons.lunch_dining;
+  case 'icecream': return Icons.icecream;
+  case 'bakery_dining': return Icons.bakery_dining;
+  case 'category': return Icons.category;
+  default: return Icons.restaurant;
+ }
+}
+const Map<String,String> posCategoryIconLabels={
+ 'restaurant':'Food / Meal','fastfood':'Fast Food','local_cafe':'Drinks / Tea / Coffee',
+ 'cake':'Desserts / Sweets','outdoor_grill':'BBQ / Sajji','egg_alt':'Breakfast',
+ 'rice_bowl':'Rice / Biryani','set_meal':'Seafood','tapas':'Snacks',
+ 'local_pizza':'Pizza','lunch_dining':'Dining','icecream':'Ice Cream',
+ 'bakery_dining':'Bakery','category':'Other'
+};
 
 class MenuManagementPage extends StatefulWidget{const MenuManagementPage({super.key});@override State<MenuManagementPage> createState()=>_MenuManagementPageState();}
 class _MenuManagementPageState extends State<MenuManagementPage>{
  Future<String?> _ask(String title,[String initial='']) async {final c=TextEditingController(text:initial);final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(title),content:TextField(controller:c,autofocus:true,decoration:const InputDecoration(labelText:'Name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();return v;}
- Future<void> _category([String? old]) async {final n=await _ask(old==null?'Add Menu Category':'Rename Category',old??'');if(n==null||n.isEmpty)return;setState((){if(old!=null){final i=posMenuCategories.indexOf(old);if(i>=0)posMenuCategories[i]=n;for(final k in posMenuCategoryByItem.keys.toList()){if(posMenuCategoryByItem[k]==old)posMenuCategoryByItem[k]=n;}}else if(!posMenuCategories.contains(n)){posMenuCategories.add(n);}});}
+ Future<void> _category([String? old]) async {
+  final name=TextEditingController(text:old??'');
+  String selectedIcon=posMenuCategoryIcons[old]??posDefaultCategoryIcon(old??'');
+  await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setD)=>AlertDialog(
+   title:Text(old==null?'Add Menu Category':'Edit Menu Category'),
+   content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+    TextField(controller:name,autofocus:true,decoration:const InputDecoration(labelText:'Category name',hintText:'e.g. Fast Food, Drinks, BBQ')),
+    const SizedBox(height:14),const Text('Choose category icon',style:TextStyle(fontWeight:FontWeight.w800)),
+    const SizedBox(height:8),
+    Wrap(spacing:8,runSpacing:8,children:posCategoryIconLabels.entries.map((e)=>ChoiceChip(
+     avatar:Icon(posCategoryIcon(e.key),size:18,color:selectedIcon==e.key?Colors.white:posRed),
+     label:Text(e.value),selected:selectedIcon==e.key,
+     selectedColor:posRed,labelStyle:TextStyle(color:selectedIcon==e.key?Colors.white:Colors.black87,fontSize:12),
+     onSelected:(_)=>setD(()=>selectedIcon=e.key),
+    )).toList())
+   ])),
+   actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),
+    FilledButton(onPressed:(){
+     final n=name.text.trim();if(n.isEmpty)return;
+     setState((){
+      if(old!=null&&old!=n){
+       final i=posMenuCategories.indexOf(old);if(i>=0)posMenuCategories[i]=n;
+       posMenuCategoryIcons.remove(old);
+       for(final k in posMenuCategoryByItem.keys.toList()){if(posMenuCategoryByItem[k]==old)posMenuCategoryByItem[k]=n;}
+      } else if(old==null&&!posMenuCategories.contains(n)){posMenuCategories.add(n);}
+      posMenuCategoryIcons[n]=selectedIcon;
+     });
+     posSaveConfiguration();Navigator.pop(d);
+    },child:const Text('Save'))]
+  )));
+  name.dispose();
+ }
  Future<void> _item([String? old]) async {
   final name=TextEditingController(text:old??''),price=TextEditingController(text:old==null?'':posMenu[old]!.toStringAsFixed(0));
   String category=old==null?posMenuCategories.first:posMenuCategoryByItem[old]??posMenuCategories.first;
@@ -92,7 +161,7 @@ class _MenuManagementPageState extends State<MenuManagementPage>{
  }
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Menu & Categories')),floatingActionButton:FloatingActionButton.extended(onPressed:()=>_item(),backgroundColor:posRed,icon:const Icon(Icons.add),label:const Text('Add Item')),body:ListView(padding:const EdgeInsets.all(12),children:[
   Card(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[const Expanded(child:Text('MENU CATEGORIES',style:TextStyle(fontWeight:FontWeight.w900))),IconButton(onPressed:()=>_category(),icon:const Icon(Icons.create_new_folder_outlined,color:posRed),tooltip:'Add category')]))),
-  ...posMenuCategories.map((cat)=>Card(clipBehavior:Clip.antiAlias,child:ExpansionTile(key:ValueKey(cat),leading:const Icon(Icons.folder_open,color:posRed),title:Text(cat,style:const TextStyle(fontWeight:FontWeight.w900)),subtitle:Text('${posMenuCategoryByItem.values.where((v)=>v==cat).length} items'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='rename')_category(cat);if(v=='delete'&&posMenuCategories.length>1)setState((){posMenuCategories.remove(cat);for(final k in posMenuCategoryByItem.keys.toList()){if(posMenuCategoryByItem[k]==cat)posMenuCategoryByItem[k]='Other';}if(!posMenuCategories.contains('Other'))posMenuCategories.add('Other');});},itemBuilder:(_)=>const [PopupMenuItem(value:'rename',child:Text('Rename')),PopupMenuItem(value:'delete',child:Text('Delete category'))]),children:[
+  ...posMenuCategories.map((cat)=>Card(clipBehavior:Clip.antiAlias,child:ExpansionTile(key:ValueKey(cat),leading:Icon(posCategoryIcon(posMenuCategoryIcons[cat]??posDefaultCategoryIcon(cat)),color:posRed),title:Text(cat,style:const TextStyle(fontWeight:FontWeight.w900)),subtitle:Text('${posMenuCategoryByItem.values.where((v)=>v==cat).length} items'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='rename')_category(cat);if(v=='delete'&&posMenuCategories.length>1)setState((){posMenuCategories.remove(cat);posMenuCategoryIcons.remove(cat);for(final k in posMenuCategoryByItem.keys.toList()){if(posMenuCategoryByItem[k]==cat)posMenuCategoryByItem[k]='Other';}if(!posMenuCategories.contains('Other'))posMenuCategories.add('Other');posMenuCategoryIcons.putIfAbsent('Other',()=> 'category');});},itemBuilder:(_)=>const [PopupMenuItem(value:'rename',child:Text('Rename')),PopupMenuItem(value:'delete',child:Text('Delete category'))]),children:[
    ...posMenu.entries.where((e)=>(posMenuCategoryByItem[e.key]??'Other')==cat).map((e)=>ListTile(title:Text(e.key),subtitle:Text('PKR ${e.value.toStringAsFixed(0)} • ${posMenuPrepMinutes[e.key]??10} min prep'),trailing:Wrap(children:[IconButton(onPressed:()=>_item(e.key),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>setState((){posMenu.remove(e.key);posMenuPrepMinutes.remove(e.key);posMenuCategoryByItem.remove(e.key);}),icon:const Icon(Icons.delete_outline))]))),
    Padding(padding:const EdgeInsets.all(10),child:TextButton.icon(onPressed:()=>_item(),icon:const Icon(Icons.add),label:Text('Add item in $cat'))),
   ]))),
