@@ -6,15 +6,30 @@ import 'package:path_provider/path_provider.dart';
 
 /// Local-only storage. Operational data stays on this device; backups are portable.
 class PosOfflineStore {
-  static const _folderName = 'RestaurantPOS';
+  static const _folderName = 'Dogar POS';
   static const _ordersFile = 'orders.json';
   static const _configFile = 'configuration.json';
+  static const _backupFolder = 'Backups';
+  static const _managedFolders = <String>['Database', 'Backups', 'Daily Reports', 'Sales Reports', 'Item Reports', 'Bills', 'KOT Records', 'Restaurant Logo', 'Exported Data', 'Restore History'];
 
   static Future<Directory> dataDirectory() async {
     // App-private persistent storage survives back navigation and process termination.
     final base = await getApplicationSupportDirectory();
     final dir = Directory('${base.path}/$_folderName');
     if (!await dir.exists()) await dir.create(recursive: true);
+    for (final folder in _managedFolders) {
+      final child = Directory('${dir.path}/$folder');
+      if (!await child.exists()) await child.create(recursive: true);
+    }
+    // Migrate the previous app-support folder without deleting its source.
+    final previous = Directory('${base.path}/RestaurantPOS');
+    if (previous.path != dir.path && await previous.exists()) {
+      for (final name in [_ordersFile, _configFile]) {
+        final oldFile = File('${previous.path}/$name');
+        final newFile = File('${dir.path}/$name');
+        if (await oldFile.exists() && !await newFile.exists()) await oldFile.copy(newFile.path);
+      }
+    }
     // One-time migration from the earlier external app-files folder, if it contains user data.
     try {
       final legacyBase = await getExternalStorageDirectory();
@@ -76,6 +91,64 @@ class PosOfflineStore {
   static Future<bool> get cloudSyncEnabled async => false;
   static Future<void> setCloudSyncEnabled(bool enabled) async {}
   static Future<int> syncPending() async => 0;
+
+
+  /// Writes a timestamped, verified local snapshot. Keeps the newest 30 copies.
+  static Future<File> createAutomaticBackup(Map<String, dynamic> snapshot) async {
+    final root = await dataDirectory();
+    final dir = Directory('${root.path}/$_backupFolder');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').replaceAll('.', '-');
+    final file = File('${dir.path}/dogar-pos-auto-$stamp.json');
+    final temp = File('${file.path}.tmp');
+    final payload = <String, dynamic>{
+      'format': 'dogar-pos-backup-v1',
+      'createdAt': DateTime.now().toIso8601String(),
+      ...snapshot,
+    };
+    await temp.writeAsString(const JsonEncoder.withIndent('  ').convert(payload), flush: true);
+    // Verify the temporary file before publishing it as a completed backup.
+    final decoded = jsonDecode(await temp.readAsString());
+    if (decoded is! Map || decoded['format'] != 'dogar-pos-backup-v1') {
+      throw Exception('Automatic backup verification failed.');
+    }
+    await temp.rename(file.path);
+    final backups = await listAutomaticBackups();
+    if (backups.length > 30) {
+      for (final old in backups.skip(30)) {
+        try { await File(old['path'] as String).delete(); } catch (_) {}
+      }
+    }
+    return file;
+  }
+
+  static Future<List<Map<String, dynamic>>> listAutomaticBackups() async {
+    final root = await dataDirectory();
+    final dir = Directory('${root.path}/$_backupFolder');
+    if (!await dir.exists()) return [];
+    final files = await dir.list().where((e) => e is File && e.path.endsWith('.json')).cast<File>().toList();
+    files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return files.map((file) => <String, dynamic>{
+      'name': file.uri.pathSegments.last,
+      'path': file.path,
+      'size': file.lengthSync(),
+      'modified': file.lastModifiedSync().toIso8601String(),
+    }).toList();
+  }
+
+  static Future<Map<String, dynamic>> localStorageSummary() async {
+    final root = await dataDirectory();
+    final backups = await listAutomaticBackups();
+    final config = await loadConfiguration();
+    final orders = await loadOrders();
+    return {
+      'folder': root.path,
+      'backupCount': backups.length,
+      'latestBackup': backups.isEmpty ? null : backups.first['modified'],
+      'orders': orders.length,
+      'configured': config.isNotEmpty,
+    };
+  }
 
   static Future<bool> exportBackup(Map<String, dynamic> snapshot) async {
     final directory = await dataDirectory();
