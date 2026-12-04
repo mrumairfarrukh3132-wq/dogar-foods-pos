@@ -7,8 +7,8 @@ import 'package:path_provider/path_provider.dart';
 /// Local-only storage. Operational data stays on this device; backups are portable.
 class PosOfflineStore {
   static const _folderName = 'Dogar POS';
-  static const _ordersFile = 'orders.json';
-  static const _configFile = 'configuration.json';
+  static const _ordersFile = 'Database/orders.json';
+  static const _configFile = 'Database/configuration.json';
   static const _backupFolder = 'Backups';
   static const _managedFolders = <String>['Database', 'Backups', 'Daily Reports', 'Sales Reports', 'Item Reports', 'Bills', 'KOT Records', 'Restaurant Logo', 'Exported Data', 'Restore History'];
 
@@ -25,9 +25,9 @@ class PosOfflineStore {
     final previous = Directory('${base.path}/RestaurantPOS');
     if (previous.path != dir.path && await previous.exists()) {
       for (final name in [_ordersFile, _configFile]) {
-        final oldFile = File('${previous.path}/$name');
+        final oldFile = File('${previous.path}/${name.split('/').last}');
         final newFile = File('${dir.path}/$name');
-        if (await oldFile.exists() && !await newFile.exists()) await oldFile.copy(newFile.path);
+        if (await oldFile.exists() && !await newFile.exists()) { await newFile.parent.create(recursive: true); await oldFile.copy(newFile.path); }
       }
     }
     // One-time migration from the earlier external app-files folder, if it contains user data.
@@ -37,9 +37,10 @@ class PosOfflineStore {
         final legacy = Directory('${legacyBase.path}/$_folderName');
         if (await legacy.exists()) {
           for (final name in [_ordersFile, _configFile]) {
-            final oldFile = File('${legacy.path}/$name');
+            final oldFile = File('${legacy.path}/${name.split('/').last}');
             final newFile = File('${dir.path}/$name');
             if (await oldFile.exists() && !await newFile.exists()) {
+              await newFile.parent.create(recursive: true);
               await oldFile.copy(newFile.path);
             }
           }
@@ -51,7 +52,9 @@ class PosOfflineStore {
 
   static Future<File> _file(String name) async {
     final dir = await dataDirectory();
-    return File('${dir.path}/$name');
+    final file = File('${dir.path}/$name');
+    await file.parent.create(recursive: true);
+    return file;
   }
 
   static Future<void> _writeJson(String name, Object value) async {
