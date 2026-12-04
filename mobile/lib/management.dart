@@ -27,6 +27,7 @@ String get posEffectiveKotPrinter => posPrinterMode == 'Single Printer' ? posBil
 String posRestaurantName='My Restaurant';
 String posRestaurantAddress='';
 String posRestaurantPhone='';
+String posRestaurantLogoBase64='';
 String posCurrency='PKR';
 final List<String> posBranches=['Main Branch'];
 String posActiveBranch='Main Branch';
@@ -48,7 +49,7 @@ String get posDefaultHall {
 Future<void> posSaveConfiguration() async {
   await PosOfflineStore.saveConfiguration({
     'restaurantName': posRestaurantName, 'restaurantAddress': posRestaurantAddress,
-    'restaurantPhone': posRestaurantPhone, 'currency': posCurrency,
+    'restaurantPhone': posRestaurantPhone, 'restaurantLogoBase64': posRestaurantLogoBase64, 'currency': posCurrency,
     'branches': posBranches, 'activeBranch': posActiveBranch,
     'hallsByBranch': posHallsByBranch, 'tablesByBranch': posTablesByBranch,
     'orderTakersByBranch': posOrderTakersByBranch,
