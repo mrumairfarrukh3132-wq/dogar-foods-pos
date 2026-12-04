@@ -1439,14 +1439,21 @@ class _FloorStaffPageState extends State<FloorStaffPage> {
   Future<List<String>?> _chooseTables(String floor, [List<String> initial = const []]) async {
     final selected = initial.toSet();
     final options = posTables[floor] ?? <String>[];
+    // A table can belong to only one order taker in the same branch and hall.
+    // When editing, keep this order taker's existing tables selectable.
+    final assignments = posOrderTakerTablesByBranch[posActiveBranch]?[floor] ?? <String, List<String>>{};
+    final unavailable = assignments.values.expand((tables) => tables).toSet().difference(initial.toSet());
     return showDialog<List<String>>(context: context, builder: (d) => StatefulBuilder(builder: (d, setD) => AlertDialog(
       title: Text('Assign tables — $floor'),
       content: SizedBox(width: 340, child: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: options.map((t) => CheckboxListTile(
-          dense: true, contentPadding: EdgeInsets.zero, title: Text(t), value: selected.contains(t),
-          onChanged: (v) => setD(() { if (v == true) selected.add(t); else selected.remove(t); }),
-        )).toList(),
+        children: options.map((t) {
+          final taken = unavailable.contains(t) && !initial.contains(t);
+          return CheckboxListTile(
+            dense: true, contentPadding: EdgeInsets.zero, title: Text(taken ? '$t (Already assigned)' : t),
+            value: selected.contains(t), onChanged: taken ? null : (v) => setD(() { if (v == true) selected.add(t); else selected.remove(t); }),
+          );
+        }).toList(),
       ))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
