@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -49,7 +50,7 @@ class Order {
     completed: json['completed'] == true,
   );
   Map<String, dynamic> toJson() => {
-    'localId': '${branch}_${no}', 'no': no, 'type': type, 'branch': branch,
+    'localId': base64Url.encode(utf8.encode('${branch}:${no}')).replaceAll('=', ''), 'no': no, 'type': type, 'branch': branch,
     'hall': hall, 'table': table, 'served': served, 'items': items,
     'subtotal': subtotal, 'discount': discount, 'discountGivenBy': discountGivenBy,
     'discountFor': discountFor, 'discountReason': discountReason, 'total': total,
