@@ -1,11 +1,6 @@
 name: Dogar POS Android APK
 on:
-  push:
-    branches: [main]
-    paths:
-      - "mobile/**"
-      - ".github/workflows/dogar-pos-android.yml"
-  workflow_dispatch:
+  workflow_dispatch
 
 permissions:
   contents: read
