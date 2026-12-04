@@ -435,6 +435,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       posRestaurantAddress = config['restaurantAddress'] as String? ?? posRestaurantAddress;
       posRestaurantPhone = config['restaurantPhone'] as String? ?? posRestaurantPhone;
       posRestaurantLogoBase64 = config['restaurantLogoBase64'] as String? ?? posRestaurantLogoBase64;
+      posRestaurantDisplayText = config['restaurantDisplayText'] as String? ?? posRestaurantDisplayText;
       posCurrency = config['currency'] as String? ?? posCurrency;
       posBranches
         ..clear()
@@ -609,8 +610,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         _nav(Icons.logout, 'Sign Out', () { FirebaseAuth.instance.signOut(); }),
         _nav(Icons.settings, 'Restaurant Settings', () async {
           final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
-            builder: (_) => PosSettingsPage(name: restaurant, currency: currency, address: posRestaurantAddress, phone: posRestaurantPhone)));
-          if (v != null) { setState(() { restaurant = v.name; currency = v.currency; posRestaurantName = v.name; posCurrency = v.currency; posRestaurantAddress = v.address; posRestaurantPhone = v.phone; }); posSaveConfiguration(); }
+            builder: (_) => PosSettingsPage(name: restaurant, currency: currency, address: posRestaurantAddress, phone: posRestaurantPhone, logoBase64: posRestaurantLogoBase64, displayText: posRestaurantDisplayText)));
+          if (v != null) { setState(() { restaurant = v.name; currency = v.currency; posRestaurantName = v.name; posCurrency = v.currency; posRestaurantAddress = v.address; posRestaurantPhone = v.phone; posRestaurantLogoBase64 = v.logoBase64; posRestaurantDisplayText = v.displayText; }); posSaveConfiguration(); }
         }),
       ])),
       body: AnimatedSwitcher(
@@ -681,19 +682,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     ),
   );
 
-  Future<void> _pickRestaurantLogo() async {
-    final picked = await FilePicker.platform.pickFiles(type: FileType.image, withData: true, allowMultiple: false);
-    if (picked == null || picked.files.isEmpty) return;
-    final bytes = picked.files.single.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Logo image read nahi ho saki.')));
-      return;
-    }
-    setState(() => posRestaurantLogoBase64 = base64Encode(bytes));
-    await posSaveConfiguration();
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Restaurant logo saved. Bills aur KOT par bhi show hoga.')));
-  }
-
   Widget _dashboard() => ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 100), children: [
     Container(
       padding: const EdgeInsets.all(22),
@@ -710,18 +698,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ? Image.memory(base64Decode(posRestaurantLogoBase64), fit: BoxFit.contain)
               : const Icon(Icons.restaurant, color: red, size: 38)),
           const SizedBox(width: 12),
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('WELCOME BACK', style: TextStyle(color: Colors.white70, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-            SizedBox(height: 5), Text('Restaurant Dashboard', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
-            SizedBox(height: 3), Text('Orders • Kitchen • Billing', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('WELCOME BACK', style: TextStyle(color: Colors.white70, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 5), Text(posRestaurantDisplayText, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 3), Text(posRestaurantName, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           ])),
         ]),
-        const SizedBox(height: 13),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70)),
-          onPressed: _pickRestaurantLogo, icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-          label: Text(posRestaurantLogoBase64.isEmpty ? 'Upload Restaurant Logo' : 'Change Restaurant Logo'),
-        ),
       ]),
     ),
     const SizedBox(height: 12),
@@ -1784,7 +1766,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         'restaurantName': posRestaurantName,
         'restaurantAddress': posRestaurantAddress,
         'restaurantPhone': posRestaurantPhone,
-        'restaurantLogoBase64': posRestaurantLogoBase64,
+        'restaurantLogoBase64': posRestaurantLogoBase64, 'restaurantDisplayText': posRestaurantDisplayText,
         'orderTakerTablesByBranch': posOrderTakerTablesByBranch,
         'currency': posCurrency,
       });
@@ -1828,6 +1810,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       posRestaurantAddress = data['restaurantAddress'] as String? ?? posRestaurantAddress;
       posRestaurantPhone = data['restaurantPhone'] as String? ?? posRestaurantPhone;
       posRestaurantLogoBase64 = data['restaurantLogoBase64'] as String? ?? posRestaurantLogoBase64;
+      posRestaurantDisplayText = data['restaurantDisplayText'] as String? ?? posRestaurantDisplayText;
       final assignedTablesData = data['orderTakerTablesByBranch'] as Map? ?? {};
       if (assignedTablesData.isNotEmpty) {
         posOrderTakerTablesByBranch..clear()..addAll(assignedTablesData.map((branch, hallsData) => MapEntry(branch.toString(), (hallsData as Map).map((hall, takers) => MapEntry(hall.toString(), (takers as Map).map((taker, tables) => MapEntry(taker.toString(), List<String>.from(tables as List))))))));
