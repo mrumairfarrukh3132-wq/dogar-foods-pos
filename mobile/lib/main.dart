@@ -37,7 +37,7 @@ final List<Map<String, dynamic>> posCashExpenses = [];
 
 
 class Order {
-  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.kotSent = false, this.cancelled = false, this.cancelReason = '', DateTime? cancelledAt, DateTime? completedAt, this.syncStatus = 'pending', this.expectedMinutes = 10}) : createdAt = createdAt ?? DateTime.now(), completedAt = completedAt, cancelledAt = cancelledAt;
+  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.kotSent = false, DateTime? kotSentAt, this.cancelled = false, this.cancelReason = '', DateTime? cancelledAt, DateTime? completedAt, this.syncStatus = 'pending', this.expectedMinutes = 10}) : createdAt = createdAt ?? DateTime.now(), kotSentAt = kotSentAt, completedAt = completedAt, cancelledAt = cancelledAt;
   factory Order.fromJson(Map<String, dynamic> json) => Order(
     (json['no'] as num).toInt(), json['type'] as String? ?? 'Dine-in',
     json['branch'] as String? ?? 'Main Branch', json['hall'] as String? ?? '—',
@@ -50,6 +50,7 @@ class Order {
     createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
     completed: json['completed'] == true,
     kotSent: json['kotSent'] == true,
+    kotSentAt: DateTime.tryParse(json['kotSentAt']?.toString() ?? ''),
     completedAt: DateTime.tryParse(json['completedAt']?.toString() ?? ''),
     cancelled: json['cancelled'] == true,
     cancelReason: json['cancelReason'] as String? ?? '',
@@ -63,7 +64,7 @@ class Order {
     'subtotal': subtotal, 'discount': discount, 'discountGivenBy': discountGivenBy,
     'discountFor': discountFor, 'discountReason': discountReason, 'total': total,
     'currency': currency, 'createdAt': createdAt.toIso8601String(),
-    'completed': completed, 'kotSent': kotSent, 'completedAt': completedAt?.toIso8601String(), 'cancelled': cancelled, 'cancelReason': cancelReason, 'cancelledAt': cancelledAt?.toIso8601String(), 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes,
+    'completed': completed, 'kotSent': kotSent, 'kotSentAt': kotSentAt?.toIso8601String(), 'completedAt': completedAt?.toIso8601String(), 'cancelled': cancelled, 'cancelReason': cancelReason, 'cancelledAt': cancelledAt?.toIso8601String(), 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes,
   };
   final int no;
   final String type, branch, hall, table, served, currency;
@@ -74,7 +75,7 @@ class Order {
   DateTime createdAt;
   bool completed, kotSent, cancelled;
   String cancelReason;
-  DateTime? completedAt, cancelledAt;
+  DateTime? kotSentAt, completedAt, cancelledAt;
   String syncStatus;
   int expectedMinutes;
   int get minutesLate => (DateTime.now().difference(createdAt).inMinutes - expectedMinutes).clamp(0, 100000);
@@ -558,7 +559,7 @@ class _HomeState extends State<Home> {
       KitchenPage(
         orders: activeBranchOrders.where((o) => !o.completed && !o.cancelled).toList(),
         defaultFloor: posDefaultHallByBranch[posActiveBranch] ?? posCashierDefaultHall,
-        onKotSent: (o) { setState(() => o.kotSent = true); _persistLocalOrders(); },
+        onKotSent: (o) { setState(() { o.kotSent = true; o.kotSentAt = DateTime.now(); }); _persistLocalOrders(); },
         onCancel: _cancelOrder,
         onComplete: (o) { setState(() { o.completed = true; o.completedAt = DateTime.now(); }); _persistLocalOrders(); },
       ),
@@ -746,6 +747,7 @@ class _HomeState extends State<Home> {
                 style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               Text('KOT #${o.no}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              if (o.kotSentAt != null) Text('KOT sent: ${o.kotSentAt!.toLocal()}', style: const TextStyle(fontSize: 10, color: Colors.black54)),
               const SizedBox(height: 3),
               Text('${o.items.entries.map((e) => '${e.value}× ${e.key}').join(', ')}',
                 maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -1031,7 +1033,7 @@ class _NewOrderState extends State<NewOrder> {
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
       child: SizedBox(height: 56, child: FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
-        onPressed: cart.isEmpty || served.trim().isEmpty || ((double.tryParse(discount.text) ?? 0) > 0 && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
+        onPressed: cart.isEmpty || served.trim().isEmpty || (type == 'Dine-in' && table.trim().isEmpty) || ((double.tryParse(discount.text) ?? 0) > && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
           final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal).toDouble();
           final estimatedMinutes = cart.keys.map((item) => posMenuPrepMinutes[item] ?? 10).fold<int>(0, (a,b) => a > b ? a : b);
           final order = Order(widget.no, type, posActiveBranch, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
@@ -1105,12 +1107,14 @@ class KitchenTicketPage extends StatelessWidget {
       if (posRestaurantAddress.isNotEmpty) Center(child: Text(posRestaurantAddress)),
       if (posRestaurantPhone.isNotEmpty) Center(child: Text(posRestaurantPhone)),
       const Center(child: Text('KITCHEN ORDER TICKET', style: TextStyle(fontWeight: FontWeight.bold, color: red))),
+      Center(child: Text('Printed: ${DateTime.now().toLocal()}')),
       const Divider(thickness: 2),
-      Text('KOT #${order.no}\nBranch: ${order.branch}\nType: ${order.type}\nHall: ${order.hall}\nTable: ${order.table}\nServed By: ${order.served}', style: const TextStyle(fontSize: 16, height: 1.6)),
+      Text('KOT #${order.no}\nDate/Time: ${order.createdAt.toLocal()}\nBranch: ${order.branch}\nType: ${order.type}\nHall: ${order.hall}\nTable: ${order.table}\nServed By: ${order.served}', style: const TextStyle(fontSize: 14, height: 1.6)),
       const Divider(),
       ...order.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [
         Text('${e.value} ×', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-        const SizedBox(width: 12), Expanded(child: Text(e.key, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+        const SizedBox(width: 12), Expanded(child: Text(e.key, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+        Text('${order.currency} ${((menu[e.key] ?? 0) * e.value).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w800)),
       ]))),
       const Divider(thickness: 2),
       if (order.discount > 0) Text('Discount: ${order.currency} ${order.discount.toStringAsFixed(0)}'),
@@ -1135,8 +1139,9 @@ class BillPage extends StatelessWidget {
       if (posRestaurantAddress.isNotEmpty) Center(child: Text(posRestaurantAddress)),
       if (posRestaurantPhone.isNotEmpty) Center(child: Text(posRestaurantPhone)),
       const Center(child: Text('CUSTOMER RECEIPT')),
+      Center(child: Text('Printed: ${DateTime.now().toLocal()}')),
       const Divider(thickness: 2),
-      Text('Order #${o.no}\nBranch: ${o.branch}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nServed By: ${o.served}', style: const TextStyle(height: 1.6)),
+      Text('Order #${o.no}\nDate/Time: ${o.createdAt.toLocal()}\nBranch: ${o.branch}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nServed By: ${o.served}', style: const TextStyle(height: 1.6)),
       const Divider(),
       ...o.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
         Expanded(child: Text('${e.key} × ${e.value}')), Text('${o.currency} ${(menu[e.key]! * e.value).toStringAsFixed(0)}'),
@@ -1274,22 +1279,81 @@ class _FloorStaffPageState extends State<FloorStaffPage> {
   String hall = halls.isNotEmpty ? halls.first : '';
   final name = TextEditingController();
   @override void dispose() { name.dispose(); super.dispose(); }
+
+  Future<List<String>?> _chooseTables(String floor, [List<String> initial = const []]) async {
+    final selected = initial.toSet();
+    final options = posTables[floor] ?? <String>[];
+    return showDialog<List<String>>(context: context, builder: (d) => StatefulBuilder(builder: (d, setD) => AlertDialog(
+      title: Text('Assign tables — $floor'),
+      content: SizedBox(width: 340, child: SingleChildScrollView(child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: options.map((t) => CheckboxListTile(
+          dense: true, contentPadding: EdgeInsets.zero, title: Text(t), value: selected.contains(t),
+          onChanged: (v) => setD(() { if (v == true) selected.add(t); else selected.remove(t); }),
+        )).toList(),
+      ))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(d, selected.toList()), child: const Text('Save Tables')),
+      ],
+    )));
+  }
+
   @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Floor Order Takers')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       DropdownButtonFormField<String>(initialValue: halls.contains(hall) ? hall : (halls.isNotEmpty ? halls.first : null), decoration: const InputDecoration(labelText: 'Select Floor / Hall'),
         items: halls.map((h) => DropdownMenuItem(value: h, child: Text(h))).toList(), onChanged: (v) => setState(() => hall = v ?? hall)),
       TextField(controller: name, decoration: const InputDecoration(labelText: 'Order taker name')),
-      FilledButton.icon(onPressed: () { final n = name.text.trim(); if (n.isNotEmpty) setState(() { floorOrderTakers[hall]!.add(n); name.clear(); }); },
-        icon: const Icon(Icons.person_add), label: const Text('Add Order Taker')),
+      FilledButton.icon(onPressed: () async {
+        final n = name.text.trim();
+        if (n.isEmpty) return;
+        final assigned = await _chooseTables(hall);
+        if (assigned == null) return;
+        if (assigned.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kam az kam aik table assign karein.'))); return; }
+        setState(() {
+          if (!floorOrderTakers[hall]!.contains(n)) floorOrderTakers[hall]!.add(n);
+          posOrderTakerTablesByBranch.putIfAbsent(posActiveBranch, () => {}).putIfAbsent(hall, () => {})[n] = assigned;
+          name.clear();
+        });
+        posSaveConfiguration();
+      }, icon: const Icon(Icons.person_add), label: const Text('Add Order Taker + Assign Tables')),
       ...halls.map((h) => ExpansionTile(
         title: Text(h), subtitle: Text('${floorOrderTakers[h]!.length} staff'),
-        children: floorOrderTakers[h]!.map((n) => ListTile(
-          title: Text(n),
-          trailing: Wrap(children: [
-            IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () async { final c = TextEditingController(text: n); final v = await showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Rename Order Taker'), content: TextField(controller: c), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save'))])); c.dispose(); if (v != null && v.isNotEmpty && !floorOrderTakers[h]!.contains(v)) setState(() { final i = floorOrderTakers[h]!.indexOf(n); floorOrderTakers[h]![i] = v; }); }),
-            IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => floorOrderTakers[h]!.remove(n))),
-          ]),
-        )).toList(),
+        children: floorOrderTakers[h]!.map((n) {
+          final assigned = posOrderTakerTablesByBranch[posActiveBranch]?[h]?[n] ?? <String>[];
+          return ListTile(
+            title: Text(n), subtitle: Text('Assigned tables: ${assigned.isEmpty ? 'None' : assigned.join(', ')}'),
+            trailing: Wrap(children: [
+              IconButton(icon: const Icon(Icons.table_restaurant), tooltip: 'Assign tables', onPressed: () async {
+                final updated = await _chooseTables(h, assigned);
+                if (updated == null) return;
+                setState(() => posOrderTakerTablesByBranch.putIfAbsent(posActiveBranch, () => {}).putIfAbsent(h, () => {})[n] = updated);
+                posSaveConfiguration();
+              }),
+              IconButton(icon: const Icon(Icons.edit_outlined), onPressed: () async {
+                final c = TextEditingController(text: n);
+                final v = await showDialog<String>(context: context, builder: (d) => AlertDialog(title: const Text('Rename Order Taker'), content: TextField(controller: c), actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('Save'))]));
+                c.dispose();
+                if (v != null && v.isNotEmpty && !floorOrderTakers[h]!.contains(v)) {
+                  setState(() {
+                    final index = floorOrderTakers[h]!.indexOf(n);
+                    floorOrderTakers[h]![index] = v;
+                    final map = posOrderTakerTablesByBranch.putIfAbsent(posActiveBranch, () => {}).putIfAbsent(h, () => {});
+                    map[v] = map.remove(n) ?? <String>[];
+                  });
+                  posSaveConfiguration();
+                }
+              }),
+              IconButton(icon: const Icon(Icons.delete_outline), onPressed: () {
+                setState(() {
+                  floorOrderTakers[h]!.remove(n);
+                  posOrderTakerTablesByBranch[posActiveBranch]?[h]?.remove(n);
+                });
+                posSaveConfiguration();
+              }),
+            ]),
+          );
+        }).toList(),
       )),
     ]),
   );
