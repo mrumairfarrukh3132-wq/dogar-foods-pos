@@ -169,54 +169,57 @@ class _MenuManagementPageState extends State<MenuManagementPage>{
 }
 class StaffManagementPage extends StatefulWidget {
   const StaffManagementPage({super.key});
-  @override State<StaffManagementPage> createState()=>_StaffManagementPageState();
+  @override State<StaffManagementPage> createState() => _StaffManagementPageState();
 }
 class _StaffManagementPageState extends State<StaffManagementPage> {
   Future<void> _addStaff() async {
-    final name=TextEditingController();
-    final email=TextEditingController();
-    String role='Cashier';
-    String hall=posHalls.contains(posDefaultHall)?posDefaultHall:(posHalls.isNotEmpty?posHalls.first:'');
-    bool canChange=false;
-    await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setD)=>AlertDialog(
-      title:const Text('Add Staff Member'),
-      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:name,decoration:const InputDecoration(labelText:'Staff name')),
-        TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:const InputDecoration(labelText:'Firebase login email')),
-        DropdownButtonFormField<String>(initialValue:role,decoration:const InputDecoration(labelText:'Role'),items:['Manager','Cashier','Order Taker','Kitchen'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>role=v??role)),
-        DropdownButtonFormField<String>(initialValue:hall.isEmpty?null:hall,decoration:const InputDecoration(labelText:'Assigned default hall / floor'),items:posHalls.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>hall=v??hall)),
-        CheckboxListTile(value:canChange,onChanged:(v)=>setD(()=>canChange=v??false),title:const Text('Allow cashier to change own default hall'),contentPadding:EdgeInsets.zero),
+    final name = TextEditingController();
+    String role = 'Cashier';
+    String hall = posHalls.contains(posDefaultHall) ? posDefaultHall : (posHalls.isNotEmpty ? posHalls.first : '');
+    bool canChange = false;
+    await showDialog<void>(context: context, builder: (d) => StatefulBuilder(builder: (d, setD) => AlertDialog(
+      title: const Text('Add Staff Member'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'Staff name')),
+        DropdownButtonFormField<String>(initialValue: role, decoration: const InputDecoration(labelText: 'Role'),
+          items: ['Manager', 'Cashier', 'Order Taker', 'Kitchen'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+          onChanged: (v) => setD(() => role = v ?? role)),
+        DropdownButtonFormField<String>(initialValue: hall.isEmpty ? null : hall, decoration: const InputDecoration(labelText: 'Assigned default hall / floor'),
+          items: posHalls.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+          onChanged: (v) => setD(() => hall = v ?? hall)),
+        CheckboxListTile(value: canChange, onChanged: (v) => setD(() => canChange = v ?? false),
+          title: const Text('Can change assigned floor'), contentPadding: EdgeInsets.zero),
       ])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d),child:const Text('Save'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Save'))],
     )));
-    final n=name.text.trim(); final e=email.text.trim().toLowerCase(); name.dispose(); email.dispose();
-    if(n.isEmpty||e.isEmpty)return;
-    setState(()=>posStaffProfiles[n]={'role':role,'email':e,'defaultHall':hall,'canChangeHall':canChange});
+    final n = name.text.trim(); name.dispose();
+    if (n.isEmpty || posStaffProfiles.containsKey(n)) return;
+    setState(() => posStaffProfiles[n] = {'role': role, 'defaultHall': hall, 'canChangeHall': canChange});
+    await posSaveConfiguration();
   }
-  @override Widget build(BuildContext c)=>Scaffold(
-    appBar:AppBar(title:const Text('Staff, Cashiers & Floor Defaults')),
-    floatingActionButton:FloatingActionButton.extended(onPressed:_addStaff,backgroundColor:posRed,icon:const Icon(Icons.person_add),label:const Text('Add Staff')),
-    body:ListView(padding:const EdgeInsets.all(12),children:[
-      const Card(child:Padding(padding:EdgeInsets.all(12),child:Text('Owner/Manager har cashier ka default floor assign kar sakta hai. Cashier ko apna floor badalne ki ijazat alag se di ja sakti hai. Login/authentication abhi connect nahi; current cashier selection is prototype session setting.',style:TextStyle(fontSize:13)))),
-      const Padding(padding:EdgeInsets.all(8),child:Text('CURRENT CASHIER SESSION',style:TextStyle(fontWeight:FontWeight.w900))),
-      Card(child:Padding(padding:const EdgeInsets.all(12),child:DropdownButtonFormField<String>(
-        initialValue:posStaffProfiles.containsKey(posCurrentCashier)?posCurrentCashier:posStaffProfiles.keys.first,
-        decoration:const InputDecoration(labelText:'Select active cashier for this device'),
-        items:posStaffProfiles.keys.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
-        onChanged:(v){if(v!=null)setState(()=>posCurrentCashier=v);},
-      ))),
-      ...posStaffProfiles.entries.map((entry)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Row(children:[const Icon(Icons.person,color:posRed),const SizedBox(width:8),Expanded(child:Text(entry.key,style:const TextStyle(fontWeight:FontWeight.w900))),if(entry.key==posCurrentCashier)const Chip(label:Text('Active'))]),
-        Text('Role: ${entry.value['role']} • Login: ${entry.value['email'] ?? 'Not set'}'),
-        DropdownButtonFormField<String>(
-          initialValue:posHalls.contains(entry.value['defaultHall'])?entry.value['defaultHall'] as String:null,
-          decoration:const InputDecoration(labelText:'Default hall / floor'),
-          items:posHalls.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),
-          onChanged:(v){if(v!=null)setState(()=>entry.value['defaultHall']=v);},
-        ),
-        SwitchListTile(contentPadding:EdgeInsets.zero,value:entry.value['canChangeHall']==true,onChanged:(v)=>setState(()=>entry.value['canChangeHall']=v),title:const Text('Cashier can change own default hall')),
-        if(entry.key!= 'Owner — umairfarrukh3132@gmail.com')Align(alignment:Alignment.centerRight,child:TextButton.icon(onPressed:()=>setState(()=>posStaffProfiles.remove(entry.key)),icon:const Icon(Icons.delete_outline),label:const Text('Remove staff'))),
-      ])))),
+  @override Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: const Text('Staff & Roles')),
+    floatingActionButton: FloatingActionButton.extended(onPressed: _addStaff, backgroundColor: posRed,
+      icon: const Icon(Icons.person_add), label: const Text('Add Staff')),
+    body: ListView(padding: const EdgeInsets.all(12), children: [
+      const Card(child: Padding(padding: EdgeInsets.all(12), child: Text(
+        'Staff ka naam, role aur floor assignment yahan manage karein. Kisi staff ko login, email ya password ki zaroorat nahi. Har order mein Order Taker ka naam alag se record hota hai.',
+        style: TextStyle(fontSize: 13)))),
+      ...posStaffProfiles.entries.map((entry) => Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [const Icon(Icons.person, color: posRed), const SizedBox(width: 8),
+            Expanded(child: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w900))),
+            if (entry.key == posCurrentCashier) const Chip(label: Text('Owner / Active'))]),
+          Text('Role: ${entry.value['role'] ?? 'Staff'}'),
+          DropdownButtonFormField<String>(initialValue: posHalls.contains(entry.value['defaultHall']) ? entry.value['defaultHall'] as String : null,
+            decoration: const InputDecoration(labelText: 'Assigned hall / floor'),
+            items: posHalls.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: (v) { if (v != null) { setState(() => entry.value['defaultHall'] = v); posSaveConfiguration(); } }),
+          if (entry.key != posCurrentCashier) Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: () { setState(() => posStaffProfiles.remove(entry.key)); posSaveConfiguration(); },
+            icon: const Icon(Icons.delete_outline), label: const Text('Remove staff'))),
+        ])))),
     ]),
   );
 }
