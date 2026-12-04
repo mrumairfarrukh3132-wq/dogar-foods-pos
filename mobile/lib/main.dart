@@ -1305,7 +1305,7 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
       ...o.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('${e.value} × ${e.key}'))),
       const SizedBox(height: 8),
       Row(children: [
-        TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))), icon: const Icon(Icons.receipt_long), label: const Text('View KOT')),
+        if (!pending) TextButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))), icon: const Icon(Icons.receipt_long), label: const Text('View KOT')),
         const Spacer(),
         if (pending)
           FilledButton.icon(onPressed: () {
