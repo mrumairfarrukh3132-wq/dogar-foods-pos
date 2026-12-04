@@ -79,7 +79,7 @@ class _MenuManagementPageState extends State<MenuManagementPage>{
    TextField(controller:name,decoration:const InputDecoration(labelText:'Item name')),
    TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price')),
    const SizedBox(height:8),DropdownButtonFormField<String>(initialValue:category,decoration:const InputDecoration(labelText:'Category'),items:posMenuCategories.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>category=v??category)),
-  ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:(){final p=double.tryParse(price.text);final n=name.text.trim();if(n.isEmpty||p==null||p<0)return;setState((){if(old!=null&&old!=n)posMenu.remove(old);posMenu[n]=p;posMenuCategoryByItem[n]=category;});Navigator.pop(d);},child:const Text('Save'))])));
+  ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:(){final p=double.tryParse(price.text);final n=name.text.trim();if(n.isEmpty||p==null||p<0)return;setState((){if(old!=null&&old!=n)posMenu.remove(old);posMenu[n]=p;posMenuCategoryByItem[n]=category;});posSaveConfiguration();Navigator.pop(d);},child:const Text('Save'))])));
   name.dispose();price.dispose();
  }
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Menu & Categories')),floatingActionButton:FloatingActionButton.extended(onPressed:()=>_item(),backgroundColor:posRed,icon:const Icon(Icons.add),label:const Text('Add Item')),body:ListView(padding:const EdgeInsets.all(12),children:[
