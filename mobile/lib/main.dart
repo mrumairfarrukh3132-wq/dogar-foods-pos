@@ -79,7 +79,7 @@ class Order {
   DateTime? kotSentAt, completedAt, cancelledAt;
   String syncStatus;
   int expectedMinutes;
-  int get minutesLate => (DateTime.now().difference(createdAt).inMinutes - expectedMinutes).clamp(0, 100000);
+  int get minutesLate => (DateTime.now().difference(kotSentAt ?? createdAt).inMinutes - expectedMinutes).clamp(0, 100000);
   void mergeItems(Order newer) {
     syncStatus = 'pending';
     if (newer.expectedMinutes > expectedMinutes) expectedMinutes = newer.expectedMinutes;
@@ -699,7 +699,7 @@ class _HomeState extends State<Home> {
       ]),
     ),
     const SizedBox(height: 12),
-    _liveTablesSection(),
+    _pendingOrdersDashboardSection(),
     const SizedBox(height: 14),
     Row(children: [
       Expanded(child: _stat('RUNNING ORDERS', '${activeBranchOrders.where((o) => !o.completed && !o.cancelled).length}', Icons.receipt_long)),
@@ -721,6 +721,52 @@ class _HomeState extends State<Home> {
     ListTile(leading: const Icon(Icons.restaurant_menu, color: red), title: const Text('Menu & Prices'), trailing: const Icon(Icons.chevron_right), onTap: () => open(const MenuManagementPage())),
     ListTile(leading: const Icon(Icons.groups, color: red), title: const Text('Staff & Roles'), trailing: const Icon(Icons.chevron_right), onTap: () => open(const StaffManagementPage())),
   ]);
+
+  Widget _pendingOrdersDashboardSection() {
+    final pendingOrders = activeBranchOrders.where((o) => !o.completed && !o.cancelled).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return Card(child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Text('PENDING ORDERS', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900))),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(color: red.withValues(alpha: .09), borderRadius: BorderRadius.circular(20)),
+            child: Text('${pendingOrders.length}', style: const TextStyle(color: red, fontWeight: FontWeight.w900))),
+        ]),
+        const SizedBox(height: 5),
+        const Text('Tap an order to open Running Orders. KOT details sirf Kitchen ke KOT section mein milengi.',
+          style: TextStyle(fontSize: 11, color: Colors.black54)),
+        const SizedBox(height: 8),
+        if (pendingOrders.isEmpty)
+          const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Center(child: Text('Abhi koi pending/running order nahi hai')))
+        else
+          ...pendingOrders.map((o) {
+            final elapsed = DateTime.now().difference(o.kotSentAt ?? o.createdAt).inMinutes;
+            final late = o.kotSent && o.minutesLate >= 1;
+            final critical = o.kotSent && o.minutesLate >= 5;
+            final color = critical ? Colors.red : (late ? Colors.deepOrange : (o.kotSent ? Colors.green : Colors.blueGrey));
+            return Padding(padding: const EdgeInsets.only(top: 7), child: Material(
+              color: color.withValues(alpha: .06), borderRadius: BorderRadius.circular(14),
+              child: InkWell(borderRadius: BorderRadius.circular(14), onTap: () => setState(() => tab = 1),
+                child: Padding(padding: const EdgeInsets.all(11), child: Row(children: [
+                  Icon(o.kotSent ? Icons.soup_kitchen : Icons.pending_actions, color: color),
+                  const SizedBox(width: 9),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Order #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                    Text('${o.hall} • Table ${o.table} • ${o.served}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                    Text(o.kotSent ? 'Kitchen mein gaya: ${elapsed} min pehle' : 'Kitchen ko abhi send nahi hua',
+                      style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w800)),
+                  ])),
+                  const Icon(Icons.chevron_right, color: Colors.black45),
+                ])),
+              ),
+            ));
+          }),
+      ]),
+    ));
+  }
 
   static const int lateWarningMinutes = 1;
   static const int criticalWarningMinutes = 5;
@@ -1084,11 +1130,11 @@ class OrdersPage extends StatelessWidget {
         title: Text('#${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
         subtitle: Text(o.cancelled
           ? '${o.hall} / ${o.table} • CANCELLED • Reason: ${o.cancelReason}'
-          : '${o.hall} / ${o.table} • Served By: ${o.served} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed'),
+          : '${o.hall} / ${o.table} • Served By: ${o.served} • ${o.kotSent ? 'Kitchen: ${DateTime.now().difference(o.kotSentAt ?? o.createdAt).inMinutes} min' : 'Pending kitchen'}'),
         trailing: o.cancelled
           ? const Chip(label: Text('CANCELLED'), backgroundColor: Color(0xFFFFE0E0))
           : PopupMenuButton<String>(onSelected: (v) { if (v == 'cancel') onCancel(o); }, itemBuilder: (_) => const [PopupMenuItem(value: 'cancel', child: Text('Cancel Order'))], child: const Icon(Icons.more_vert)),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
+        onTap: () => showModalBottomSheet<void>(context: context, showDragHandle: true, builder: (sheetContext) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Running Order #${o.no}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)), const SizedBox(height: 8), Text('${o.hall} • Table ${o.table} • ${o.served}'), Text(o.kotSent ? 'Kitchen mein ${DateTime.now().difference(o.kotSentAt ?? o.createdAt).inMinutes} minutes se hai' : 'Abhi kitchen ko send nahi hua'), const SizedBox(height: 12), ...o.items.entries.map((e) => Text('${e.value} × ${e.key}')), const SizedBox(height: 12), Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => Navigator.pop(sheetContext), child: const Text('Close')))])))),
       )); },
     ),
   );
@@ -1254,7 +1300,7 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
       ]),
       const SizedBox(height: 5),
       Text('Floor: ${o.hall} • Table: ${o.table} • Order Taker: ${o.served}'),
-      Text('Elapsed ${DateTime.now().difference(o.createdAt).inMinutes} min • Ready in ${o.expectedMinutes} min • ${o.minutesLate} min late'),
+      Text(pending ? 'Pending for ${DateTime.now().difference(o.createdAt).inMinutes} min • Ready target ${o.expectedMinutes} min' : 'Kitchen time: ${DateTime.now().difference(o.kotSentAt ?? o.createdAt).inMinutes} min • Ready target ${o.expectedMinutes} min • ${o.minutesLate} min late'),
       const Divider(),
       ...o.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('${e.value} × ${e.key}'))),
       const SizedBox(height: 8),
