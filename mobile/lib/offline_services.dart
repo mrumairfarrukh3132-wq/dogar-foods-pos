@@ -84,19 +84,20 @@ class PosOfflineStore {
     return synced;
   }
 
-  static Future<void> exportBackup(Map<String, dynamic> snapshot) async {
+  static Future<bool> exportBackup(Map<String, dynamic> snapshot) async {
     final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert({
       'format': 'dogar-pos-backup-v1',
       'createdAt': DateTime.now().toIso8601String(),
       ...snapshot,
     })));
-    await FilePicker.platform.saveFile(
+    final savedPath = await FilePicker.platform.saveFile(
       dialogTitle: 'Save Dogar POS backup',
       fileName: 'dogar-pos-backup-${DateTime.now().millisecondsSinceEpoch}.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
       bytes: bytes,
     );
+    return savedPath != null;
   }
 
   static Future<Map<String, dynamic>?> importBackup() async {
