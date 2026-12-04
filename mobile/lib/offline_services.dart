@@ -316,6 +316,28 @@ class PosOfflineStore {
     return items;
   }
 
+  static Future<void> deleteAutomaticBackup(String path) async {
+    final root = await dataDirectory();
+    final backupRoot = Directory('${root.path}/$_backupFolder').absolute.path;
+    final target = File(path).absolute;
+    if (!target.path.startsWith('$backupRoot/')) {
+      throw Exception('Sirf Dogar POS backup folder ki file delete ki ja sakti hai.');
+    }
+    if (await target.exists()) await target.delete();
+  }
+
+  static Future<bool> exportCsv(String fileName, String csv) async {
+    final bytes = Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)]);
+    final savedPath = await FilePicker.platform.saveFile(
+      dialogTitle: 'Export Dogar POS report',
+      fileName: fileName,
+      type: FileType.custom,
+      allowedExtensions: ['csv'],
+      bytes: bytes,
+    );
+    return savedPath != null;
+  }
+
   static Future<Map<String, dynamic>> localStorageSummary() async {
     final root = await dataDirectory();
     final backups = await listAutomaticBackups();
