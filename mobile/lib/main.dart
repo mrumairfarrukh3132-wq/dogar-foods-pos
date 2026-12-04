@@ -81,6 +81,27 @@ class Order {
   }
 }
 
+
+class DogarPageTransitionsBuilder extends PageTransitionsBuilder {
+  const DogarPageTransitionsBuilder();
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context,
+      Animation<double> animation, Animation<double> secondaryAnimation,
+      Widget child) {
+    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    final slide = Tween<Offset>(begin: const Offset(0.12, 0), end: Offset.zero).animate(curved);
+    final fade = Tween<double>(begin: 0.72, end: 1).animate(curved);
+    final scale = Tween<double>(begin: 0.985, end: 1).animate(curved);
+    return FadeTransition(
+      opacity: fade,
+      child: SlideTransition(
+        position: slide,
+        child: ScaleTransition(scale: scale, alignment: Alignment.center, child: child),
+      ),
+    );
+  }
+}
+
 class DogarApp extends StatelessWidget {
   const DogarApp({super.key, this.firebaseError});
   final Object? firebaseError;
@@ -90,10 +111,61 @@ class DogarApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(seedColor: red),
-      scaffoldBackgroundColor: const Color(0xfff7f7f8),
-      appBarTheme: const AppBarTheme(centerTitle: false, backgroundColor: Colors.white, elevation: 0),
-      cardTheme: CardThemeData(elevation: 1, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+      colorScheme: const ColorScheme.light(
+        primary: Color(0xFFC62828),
+        onPrimary: Colors.white,
+        secondary: Color(0xFF8E1717),
+        onSecondary: Colors.white,
+        surface: Colors.white,
+        onSurface: Color(0xFF292929),
+        error: Color(0xFFC62828),
+      ),
+      scaffoldBackgroundColor: const Color(0xFFF7F7F7),
+      appBarTheme: const AppBarTheme(
+        centerTitle: false, backgroundColor: Colors.white, foregroundColor: Color(0xFF292929),
+        elevation: 0, surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(color: Color(0xFF292929), fontSize: 19, fontWeight: FontWeight.w900),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white, surfaceTintColor: Colors.transparent, elevation: 1.5,
+        shadowColor: Color(0x1AC62828),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      ),
+      drawerTheme: const DrawerThemeData(
+        backgroundColor: Colors.white, surfaceTintColor: Colors.transparent,
+        width: 304, shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(24)),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white, indicatorColor: Color(0x1AC62828),
+        elevation: 8, height: 68,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          color: states.contains(WidgetState.selected) ? red : const Color(0xFF777777),
+          fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
+          fontSize: 11,
+        )),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true, fillColor: const Color(0xFFFAFAFA),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFE7E7E7))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFE7E7E7))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: red, width: 1.6)),
+        labelStyle: const TextStyle(color: Color(0xFF777777)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
+        backgroundColor: red, foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+      )),
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: DogarPageTransitionsBuilder(),
+        TargetPlatform.iOS: DogarPageTransitionsBuilder(),
+        TargetPlatform.linux: DogarPageTransitionsBuilder(),
+        TargetPlatform.macOS: DogarPageTransitionsBuilder(),
+        TargetPlatform.windows: DogarPageTransitionsBuilder(),
+      }),
     ),
     home: firebaseError == null ? const AuthGate() : FirebaseSetupError(message: firebaseError.toString()),
   );
