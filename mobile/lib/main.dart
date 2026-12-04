@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -427,6 +428,7 @@ class _HomeState extends State<Home> {
       posRestaurantName = config['restaurantName'] as String? ?? posRestaurantName;
       posRestaurantAddress = config['restaurantAddress'] as String? ?? posRestaurantAddress;
       posRestaurantPhone = config['restaurantPhone'] as String? ?? posRestaurantPhone;
+      posRestaurantLogoBase64 = config['restaurantLogoBase64'] as String? ?? posRestaurantLogoBase64;
       posCurrency = config['currency'] as String? ?? posCurrency;
       posBranches
         ..clear()
@@ -538,14 +540,7 @@ class _HomeState extends State<Home> {
 
   void open(Widget page) async { await Navigator.push(context, MaterialPageRoute(builder: (_) => page)); if (mounted) setState(() {}); }
   void newOrder() => open(NewOrder(no: next, currency: currency, activeOrders: activeBranchOrders, onSave: (o) {
-    if (o.type == 'Dine-in') {
-      final occupied = orders.any((current) =>
-        !current.completed && !current.cancelled && current.type == 'Dine-in' &&
-        current.branch.trim().toLowerCase() == o.branch.trim().toLowerCase() &&
-        current.hall.trim().toLowerCase() == o.hall.trim().toLowerCase() &&
-        current.table.trim().toLowerCase() == o.table.trim().toLowerCase());
-      if (occupied) return null;
-    }
+    // Every visit/order gets its own number and its own KOT, even when the table is already occupied.
     setState(() { orders.insert(0, o); next++; });
     _persistLocalOrders();
     return o;
@@ -561,7 +556,7 @@ class _HomeState extends State<Home> {
         defaultFloor: posDefaultHallByBranch[posActiveBranch] ?? posCashierDefaultHall,
         onKotSent: (o) { setState(() { o.kotSent = true; o.kotSentAt = DateTime.now(); }); _persistLocalOrders(); },
         onCancel: _cancelOrder,
-        onComplete: (o) { setState(() { o.completed = true; o.completedAt = DateTime.now(); }); _persistLocalOrders(); },
+        onComplete: (group) { final completedAt = DateTime.now(); setState(() { for (final o in group) { o.completed = true; o.completedAt = completedAt; } }); _persistLocalOrders(); },
       ),
       CompleteOrdersPage(orders: activeBranchOrders.where((o) => o.completed && !o.cancelled).toList()),
       ReportsPage(orders: activeBranchOrders, currency: currency),
@@ -660,6 +655,19 @@ class _HomeState extends State<Home> {
     ),
   );
 
+  Future<void> _pickRestaurantLogo() async {
+    final picked = await FilePicker.platform.pickFiles(type: FileType.image, withData: true, allowMultiple: false);
+    if (picked == null || picked.files.isEmpty) return;
+    final bytes = picked.files.single.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Logo image read nahi ho saki.')));
+      return;
+    }
+    setState(() => posRestaurantLogoBase64 = base64Encode(bytes));
+    await posSaveConfiguration();
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Restaurant logo saved. Bills aur KOT par bhi show hoga.')));
+  }
+
   Widget _dashboard() => ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 100), children: [
     Container(
       padding: const EdgeInsets.all(22),
@@ -668,10 +676,26 @@ class _HomeState extends State<Home> {
         borderRadius: BorderRadius.circular(24),
         boxShadow: [BoxShadow(color: red.withValues(alpha: .22), blurRadius: 18, offset: const Offset(0, 8))],
       ),
-      child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('WELCOME BACK', style: TextStyle(color: Colors.white70, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
-        SizedBox(height: 9), Text('Restaurant Dashboard', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900)),
-        SizedBox(height: 5), Text('Orders • Kitchen • Billing • Service', style: TextStyle(color: Colors.white70)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 66, height: 66, padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+            child: posRestaurantLogoBase64.isNotEmpty
+              ? Image.memory(base64Decode(posRestaurantLogoBase64), fit: BoxFit.contain)
+              : const Icon(Icons.restaurant, color: red, size: 38)),
+          const SizedBox(width: 12),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('WELCOME BACK', style: TextStyle(color: Colors.white70, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
+            SizedBox(height: 5), Text('Restaurant Dashboard', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+            SizedBox(height: 3), Text('Orders • Kitchen • Billing', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          ])),
+        ]),
+        const SizedBox(height: 13),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70)),
+          onPressed: _pickRestaurantLogo, icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+          label: Text(posRestaurantLogoBase64.isEmpty ? 'Upload Restaurant Logo' : 'Change Restaurant Logo'),
+        ),
       ]),
     ),
     const SizedBox(height: 12),
@@ -863,10 +887,8 @@ class _NewOrderState extends State<NewOrder> {
   String type = 'Dine-in', hall = posCashierDefaultHall, table = '', served = '';
   List<String> get _hallOrderTakers => floorOrderTakers[hall] ?? <String>[];
   List<String> get _assignedTables => posOrderTakerTablesByBranch[posActiveBranch]?[hall]?[served] ?? <String>[];
-  List<String> get _availableTables => _assignedTables.where((t) => !widget.activeOrders.any((o) =>
-    o.type == 'Dine-in' && !o.completed && !o.cancelled &&
-    o.hall.trim().toLowerCase() == hall.trim().toLowerCase() &&
-    o.table.trim().toLowerCase() == t.trim().toLowerCase())).toList();
+  List<String> get _availableTables => _assignedTables;
+  bool _isTableOccupied(String t) => widget.activeOrders.any((o) => o.type == 'Dine-in' && !o.completed && !o.cancelled && o.hall.trim().toLowerCase() == hall.trim().toLowerCase() && o.table.trim().toLowerCase() == t.trim().toLowerCase());
   final discount = TextEditingController(text: '0');
   final discountGivenBy = TextEditingController(text: 'Owner');
   final discountFor = TextEditingController();
@@ -951,9 +973,10 @@ class _NewOrderState extends State<NewOrder> {
                 tooltip: 'Add Order Taker and assign tables', onPressed: _addOrderTaker,
                 icon: const Icon(Icons.person_add_alt_1, color: red))),
             ]),
-            _selector('Available Table', table, _availableTables, (v) => setState(() => table = v ?? ''), Icons.table_restaurant),
+            _selector('Assigned Table', table, _availableTables, (v) => setState(() => table = v ?? ''), Icons.table_restaurant),
+            if (table.isNotEmpty && _isTableOccupied(table)) const Align(alignment: Alignment.centerLeft, child: Text('This table already has running order(s). New order will get a separate KOT and will join the same final bill.', style: TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.w700))),
             if (served.isNotEmpty && _assignedTables.isEmpty) const Align(alignment: Alignment.centerLeft, child: Text('Is Order Taker ko tables assign nahi huay. Floor Order Takers page se tables assign karein.', style: TextStyle(color: red))),
-            if (served.isNotEmpty && _assignedTables.isNotEmpty && _availableTables.isEmpty) const Align(alignment: Alignment.centerLeft, child: Text('Is Order Taker ke tamam assigned tables occupied hain.', style: TextStyle(color: red))),
+            if (served.isNotEmpty && _assignedTables.isNotEmpty) Align(alignment: Alignment.centerLeft, child: Text('${_assignedTables.where(_isTableOccupied).length} occupied • ${_assignedTables.length} assigned tables', style: const TextStyle(color: Colors.black54))),
           ])
         : const SizedBox.shrink(key: ValueKey('other'))),
       if (type != 'Dine-in') Row(children: [
@@ -1039,10 +1062,7 @@ class _NewOrderState extends State<NewOrder> {
           final order = Order(widget.no, type, posActiveBranch, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
             served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency, expectedMinutes: estimatedMinutes);
           final savedOrder = widget.onSave(order);
-          if (savedOrder == null) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ERROR: Is table par pehle se active order mojood hai. Pehle purana order complete ya cancel karein.')));
-            return;
-          }
+          if (savedOrder == null) return;
           Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: savedOrder)));
         },
         icon: const Icon(Icons.soup_kitchen), label: const Text('SEND ORDER TO KITCHEN • KOT', style: TextStyle(fontWeight: FontWeight.w900)),
@@ -1103,6 +1123,7 @@ class KitchenTicketPage extends StatelessWidget {
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('Kitchen KOT #${order.no}')),
     body: ListView(padding: const EdgeInsets.all(18), children: [
+      if (posRestaurantLogoBase64.isNotEmpty) Center(child: Image.memory(base64Decode(posRestaurantLogoBase64), width: 80, height: 80, fit: BoxFit.contain)),
       Center(child: Text(posRestaurantName, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900))),
       if (posRestaurantAddress.isNotEmpty) Center(child: Text(posRestaurantAddress)),
       if (posRestaurantPhone.isNotEmpty) Center(child: Text(posRestaurantPhone)),
@@ -1130,26 +1151,41 @@ class KitchenTicketPage extends StatelessWidget {
 }
 
 class BillPage extends StatelessWidget {
-  const BillPage(this.o, {super.key});
+  const BillPage(this.o, {super.key, this.relatedOrders = const []});
   final Order o;
+  final List<Order> relatedOrders;
+  List<Order> get billOrders => [o, ...relatedOrders];
+  Map<String, int> get mergedItems {
+    final result = <String, int>{};
+    for (final order in billOrders) {
+      for (final item in order.items.entries) {
+        result.update(item.key, (value) => value + item.value, ifAbsent: () => item.value);
+      }
+    }
+    return result;
+  }
+  double get mergedSubtotal => billOrders.fold(0, (sum, order) => sum + order.subtotal);
+  double get mergedDiscount => billOrders.fold(0, (sum, order) => sum + order.discount);
+  double get mergedTotal => billOrders.fold(0, (sum, order) => sum + order.total);
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Customer Bill #${o.no}')),
+    appBar: AppBar(title: Text('Combined Customer Bill • Table ${o.table}')),
     body: ListView(padding: const EdgeInsets.all(18), children: [
+      if (posRestaurantLogoBase64.isNotEmpty) Center(child: Image.memory(base64Decode(posRestaurantLogoBase64), width: 90, height: 90, fit: BoxFit.contain)),
       Center(child: Text(posRestaurantName, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22))),
       if (posRestaurantAddress.isNotEmpty) Center(child: Text(posRestaurantAddress)),
       if (posRestaurantPhone.isNotEmpty) Center(child: Text(posRestaurantPhone)),
       const Center(child: Text('CUSTOMER RECEIPT')),
       Center(child: Text('Printed: ${DateTime.now().toLocal()}')),
       const Divider(thickness: 2),
-      Text('Order #${o.no}\nDate/Time: ${o.createdAt.toLocal()}\nBranch: ${o.branch}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nServed By: ${o.served}', style: const TextStyle(height: 1.6)),
+      Text('Order Nos: ${billOrders.map((order) => '#${order.no}').join(', ')}\nDate/Time: ${o.createdAt.toLocal()}\nBranch: ${o.branch}\nType: ${o.type}\nHall: ${o.hall}\nTable: ${o.table}\nOrder Takers: ${billOrders.map((order) => order.served).toSet().join(', ')}', style: const TextStyle(height: 1.6)),
       const Divider(),
-      ...o.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
-        Expanded(child: Text('${e.key} × ${e.value}')), Text('${o.currency} ${(menu[e.key]! * e.value).toStringAsFixed(0)}'),
+      ...mergedItems.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
+        Expanded(child: Text('${e.key} × ${e.value}')), Text('${o.currency} ${((menu[e.key] ?? 0) * e.value).toStringAsFixed(0)}'),
       ]))),
       const Divider(),
-      Text('Subtotal: ${o.currency} ${o.subtotal.toStringAsFixed(0)}'),
-      if (o.discount > 0) Text('Discount: -${o.currency} ${o.discount.toStringAsFixed(0)}'),
-      Text('TOTAL: ${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: red)),
+      Text('Subtotal: ${o.currency} ${mergedSubtotal.toStringAsFixed(0)}'),
+      if (mergedDiscount > 0) Text('Discount: -${o.currency} ${mergedDiscount.toStringAsFixed(0)}'),
+      Text('TOTAL: ${o.currency} ${mergedTotal.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22, color: red)),
       const SizedBox(height: 20),
       const Text('Customer receipt preview. Physical printer connection will be added with printer setup.', style: TextStyle(color: Colors.black54)),
       const SizedBox(height: 14),
@@ -1189,7 +1225,7 @@ class KitchenPage extends StatefulWidget {
   final List<Order> orders;
   final String defaultFloor;
   final ValueChanged<Order> onKotSent;
-  final ValueChanged<Order> onComplete;
+  final ValueChanged<List<Order>> onComplete;
   final ValueChanged<Order> onCancel;
   @override State<KitchenPage> createState() => _KitchenPageState();
 }
@@ -1227,9 +1263,16 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
           }, icon: const Icon(Icons.soup_kitchen), label: const Text('Send to Kitchen'))
         else
           FilledButton(onPressed: () async {
-            final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BillPage(o)));
-            if (ok == true) widget.onComplete(o);
-          }, child: const Text('Complete Order')),
+            final group = widget.orders.where((candidate) =>
+              candidate.branch == o.branch && candidate.type == o.type &&
+              (o.type != 'Dine-in' || (candidate.hall == o.hall && candidate.table == o.table)) &&
+              !candidate.completed && !candidate.cancelled).toList()
+              ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+            final billOrders = group.isEmpty ? <Order>[o] : group;
+            final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) =>
+              BillPage(billOrders.first, relatedOrders: billOrders.skip(1).toList())));
+            if (ok == true) widget.onComplete(billOrders);
+          }, child: const Text('Complete Table & Combined Bill')),
         PopupMenuButton<String>(
           onSelected: (v) { if (v == 'cancel') widget.onCancel(o); },
           itemBuilder: (_) => const [PopupMenuItem(value: 'cancel', child: Text('Cancel Order'))],
