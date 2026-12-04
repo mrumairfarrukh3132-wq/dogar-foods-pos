@@ -36,7 +36,7 @@ final List<Map<String, dynamic>> posCashExpenses = [];
 
 
 class Order {
-  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false}) : createdAt = createdAt ?? DateTime.now();
+  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.syncStatus = 'pending'}) : createdAt = createdAt ?? DateTime.now();
   factory Order.fromJson(Map<String, dynamic> json) => Order(
     (json['no'] as num).toInt(), json['type'] as String? ?? 'Dine-in',
     json['branch'] as String? ?? 'Main Branch', json['hall'] as String? ?? '—',
@@ -48,14 +48,15 @@ class Order {
     json['currency'] as String? ?? 'PKR',
     createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
     completed: json['completed'] == true,
+    syncStatus: json['syncStatus'] as String? ?? 'pending',
   );
   Map<String, dynamic> toJson() => {
-    'localId': base64Url.encode(utf8.encode('${branch}:${no}')).replaceAll('=', ''), 'no': no, 'type': type, 'branch': branch,
+    'localId': base64Url.encode(utf8.encode('${branch}:${no}:${createdAt.microsecondsSinceEpoch}')).replaceAll('=', ''), 'no': no, 'type': type, 'branch': branch,
     'hall': hall, 'table': table, 'served': served, 'items': items,
     'subtotal': subtotal, 'discount': discount, 'discountGivenBy': discountGivenBy,
     'discountFor': discountFor, 'discountReason': discountReason, 'total': total,
     'currency': currency, 'createdAt': createdAt.toIso8601String(),
-    'completed': completed, 'syncStatus': 'pending',
+    'completed': completed, 'syncStatus': syncStatus,
   };
   final int no;
   final String type, branch, hall, table, served, currency;
@@ -65,7 +66,9 @@ class Order {
   double total;
   DateTime createdAt;
   bool completed;
+  String syncStatus;
   void mergeItems(Order newer) {
+    syncStatus = 'pending';
     for (final entry in newer.items.entries) { items.update(entry.key, (v) => v + entry.value, ifAbsent: () => entry.value); }
     subtotal += newer.subtotal;
     discount += newer.discount;
