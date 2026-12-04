@@ -222,7 +222,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_dataLoaded && (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached)) {
-      _saveEverything();
+      _saveEverything(createBackup: true);
     }
   }
 
@@ -293,7 +293,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       final staffData = config['staffProfiles'] as Map? ?? {};
       if (staffData.isNotEmpty) { posStaffProfiles..clear()..addAll(staffData.map((k,v) => MapEntry(k.toString(), Map<String,dynamic>.from(v as Map)))); }
       posOpeningCash = (config['openingCash'] as num? ?? posOpeningCash).toDouble();
-      posCashExpenses..clear()..addAll((config['cashExpenses'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)));
+      posCashExpenses
+        ..clear()
+        ..addAll((config['cashExpenses'] as List? ?? []).whereType<Map>().map((e) {
+          final item = Map<String, dynamic>.from(e);
+          final rawDate = item['date'];
+          item['date'] = rawDate is DateTime
+              ? rawDate
+              : DateTime.tryParse(rawDate?.toString() ?? '') ?? DateTime.now();
+          item['amount'] = (item['amount'] as num? ?? 0).toDouble();
+          return item;
+        }));
       final catData = config['menuCategoryByItem'] as Map? ?? {};
       posMenuCategoryByItem
         ..clear()
@@ -428,13 +438,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _saveEverything() async {
+  Future<void> _saveEverything({bool createBackup = false}) async {
     if (!_dataLoaded || _savingData) return;
     _savingData = true;
     try {
       await _persistLocalOrders(backup: false);
       await posSaveConfiguration();
-      await _createAutomaticBackup();
+      if (createBackup) await _createAutomaticBackup();
     } catch (error) {
       debugPrint('POS auto-save failed: $error');
     } finally {
@@ -1808,7 +1818,7 @@ class _ReportsPageState extends State<ReportsPage> {
             style: TextStyle(fontSize: 12, color: Colors.black54)),
         ]))),
         const ListTile(leading: Icon(Icons.info_outline, color: red), title: Text('Report data note'),
-          subtitle: Text('Date-wise report filhal isi app session ke orders se banti hai. App band/restart hone par orders abhi save nahi rehte.')),
+          subtitle: Text('Orders aur settings local SQLite database mein save rehte hain. Reports saved order history se calculate hoti hain.')),
       ]));
   }
 }
@@ -1829,6 +1839,14 @@ class _SalesCashControlPageState extends State<SalesCashControlPage> {
   double get todayExpenses => posCashExpenses.where((e) => _day(e['date'] as DateTime) == _day(DateTime.now())).fold(0.0, (s, e) => s + (e['amount'] as double));
   double get expectedCash => posOpeningCash + todaySales - todayExpenses;
 
+  Future<void> _saveCashState() async {
+    await posSaveConfiguration();
+    await PosOfflineStore.createAutomaticBackup({
+      ...await PosOfflineStore.loadConfiguration(),
+      'orders': widget.orders.map((o) => o.toJson()).toList(),
+    });
+  }
+
   Future<void> _setOpening() async {
     final c = TextEditingController(text: posOpeningCash.toStringAsFixed(0));
     final value = await showDialog<double>(context: context, builder: (d) => AlertDialog(
@@ -1837,7 +1855,10 @@ class _SalesCashControlPageState extends State<SalesCashControlPage> {
       actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, double.tryParse(c.text)), child: const Text('Save'))],
     ));
     c.dispose();
-    if (value != null && value >= 0) setState(() => posOpeningCash = value);
+    if (value != null && value >= 0) {
+      setState(() => posOpeningCash = value);
+      await _saveCashState();
+    }
   }
 
   Future<void> _addExpense() async {
@@ -1851,7 +1872,10 @@ class _SalesCashControlPageState extends State<SalesCashControlPage> {
       actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
         FilledButton(onPressed: () { final title = expenseTitle.text.trim(); final amount = double.tryParse(expenseAmount.text); if (title.isNotEmpty && amount != null && amount > 0) Navigator.pop(d, {'title': title, 'amount': amount}); }, child: const Text('Add Expense'))],
     ));
-    if (result != null) setState(() => posCashExpenses.insert(0, {...result, 'date': DateTime.now()}));
+    if (result != null) {
+      setState(() => posCashExpenses.insert(0, {...result, 'date': DateTime.now()}));
+      await _saveCashState();
+    }
   }
 
   @override void dispose() { expenseTitle.dispose(); expenseAmount.dispose(); super.dispose(); }
@@ -1875,7 +1899,7 @@ class _SalesCashControlPageState extends State<SalesCashControlPage> {
       Row(children: [const Expanded(child: Text('CASH EXPENSES', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))), FilledButton.icon(onPressed: _addExpense, icon: const Icon(Icons.add), label: const Text('Add'))]),
       if (expensesToday.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Aaj koi cash expense record nahi hua.'))),
       ...expensesToday.map((e) => Card(child: ListTile(leading: const Icon(Icons.money_off, color: red), title: Text(e['title'] as String), trailing: Text('- ${_money(e['amount'] as double)}', style: const TextStyle(fontWeight: FontWeight.w900))))),
-      const Padding(padding: EdgeInsets.all(8), child: Text('Note: Ye cash data filhal isi device ki temporary memory mein hai. App restart ya doosre device par data محفوظ nahi rahega. Completed orders ko cash received maana gaya hai; payment-method tracking aur permanent database abhi connect nahi.', style: TextStyle(color: Colors.black54, fontSize: 12))),
+      const Padding(padding: EdgeInsets.all(8), child: Text('Cash opening balance aur expenses isi device ke local database mein save hote hain. Completed orders ko cash received maana gaya hai; payment-method tracking is version mein available nahi.', style: TextStyle(color: Colors.black54, fontSize: 12))),
     ]));
   }
   Widget _line(String label, String value, {bool bold = false}) => Padding(
