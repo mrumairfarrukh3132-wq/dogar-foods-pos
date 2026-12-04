@@ -24,7 +24,7 @@ String posPrinterConnection = 'Bluetooth';
 String get posEffectiveKotPrinter => posPrinterMode == 'Single Printer' ? posBillPrinter : posKotPrinter;
 
 
-String posRestaurantName='Dogar Foods & Sajji';
+String posRestaurantName='My Restaurant';
 String posRestaurantAddress='';
 String posRestaurantPhone='';
 String posCurrency='PKR';
@@ -58,15 +58,9 @@ Future<void> posSaveConfiguration() async {
   });
 }
 
-final List<String> posMenuCategories=['Sajji','Karahi','BBQ','Naan / Roti','Beverages','Sweet Dishes','Rice','Sides','Other'];
-final Map<String,double> posMenu={
- 'Chicken Sajji':1250,'Half Sajji':700,'Chicken Karahi':1800,'Mutton Karahi':3200,
- 'Seekh Kabab':350,'Chicken Tikka':450,'Roghni Naan':80,'Cold Drink':100,'Raita':120,
-};
-final Map<String,String> posMenuCategoryByItem={
- 'Chicken Sajji':'Sajji','Half Sajji':'Sajji','Chicken Karahi':'Karahi','Mutton Karahi':'Karahi',
- 'Seekh Kabab':'BBQ','Chicken Tikka':'BBQ','Roghni Naan':'Naan / Roti','Cold Drink':'Beverages','Raita':'Sides',
-};
+final List<String> posMenuCategories=['Food','Drinks','Other'];
+final Map<String,double> posMenu={};
+final Map<String,String> posMenuCategoryByItem={};
 
 class MenuManagementPage extends StatefulWidget{const MenuManagementPage({super.key});@override State<MenuManagementPage> createState()=>_MenuManagementPageState();}
 class _MenuManagementPageState extends State<MenuManagementPage>{
