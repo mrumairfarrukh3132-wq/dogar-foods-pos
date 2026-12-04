@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'management.dart';
 import 'floor_accounts.dart';
+import 'offline_services.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,15 +34,35 @@ final List<Map<String, dynamic>> posCashExpenses = [];
 
 
 class Order {
-  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency);
+  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false}) : createdAt = createdAt ?? DateTime.now();
+  factory Order.fromJson(Map<String, dynamic> json) => Order(
+    (json['no'] as num).toInt(), json['type'] as String? ?? 'Dine-in',
+    json['branch'] as String? ?? 'Main Branch', json['hall'] as String? ?? '—',
+    json['table'] as String? ?? '—', json['served'] as String? ?? '',
+    Map<String, int>.from((json['items'] as Map? ?? {}).map((k, v) => MapEntry(k.toString(), (v as num).toInt()))),
+    (json['subtotal'] as num? ?? 0).toDouble(), (json['discount'] as num? ?? 0).toDouble(),
+    json['discountGivenBy'] as String? ?? '', json['discountFor'] as String? ?? '',
+    json['discountReason'] as String? ?? '', (json['total'] as num? ?? 0).toDouble(),
+    json['currency'] as String? ?? 'PKR',
+    createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+    completed: json['completed'] == true,
+  );
+  Map<String, dynamic> toJson() => {
+    'localId': '${branch}_${no}', 'no': no, 'type': type, 'branch': branch,
+    'hall': hall, 'table': table, 'served': served, 'items': items,
+    'subtotal': subtotal, 'discount': discount, 'discountGivenBy': discountGivenBy,
+    'discountFor': discountFor, 'discountReason': discountReason, 'total': total,
+    'currency': currency, 'createdAt': createdAt.toIso8601String(),
+    'completed': completed, 'syncStatus': 'pending',
+  };
   final int no;
   final String type, branch, hall, table, served, currency;
   final Map<String, int> items;
   double subtotal, discount;
   String discountGivenBy, discountFor, discountReason;
   double total;
-  final DateTime createdAt = DateTime.now();
-  bool completed = false;
+  DateTime createdAt;
+  bool completed;
   void mergeItems(Order newer) {
     for (final entry in newer.items.entries) { items.update(entry.key, (v) => v + entry.value, ifAbsent: () => entry.value); }
     subtotal += newer.subtotal;
@@ -264,6 +285,30 @@ class _HomeState extends State<Home> {
   String currency = posCurrency, restaurant = posRestaurantName;
   double get sales => orders.fold(0, (s, o) => s + o.total);
 
+  @override
+  void initState() {
+    super.initState();
+    _restoreLocalOrders();
+  }
+
+  Future<void> _restoreLocalOrders() async {
+    final saved = await PosOfflineStore.loadOrders();
+    if (!mounted || saved.isEmpty) return;
+    final restored = saved.map(Order.fromJson).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    setState(() {
+      orders
+        ..clear()
+        ..addAll(restored);
+      next = (orders.map((o) => o.no).fold<int>(1000, (a, b) => a > b ? a : b)) + 1;
+    });
+    await PosOfflineStore.syncPending();
+  }
+
+  Future<void> _persistLocalOrders() async {
+    await PosOfflineStore.saveOrders(orders.map((o) => o.toJson()).toList());
+  }
+
   void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
     Order? running;
@@ -274,6 +319,7 @@ class _HomeState extends State<Home> {
       if (running != null) { running.mergeItems(o); }
       else { orders.insert(0, o); next++; }
     });
+    _persistLocalOrders();
     return running ?? o;
   }));
 
@@ -283,7 +329,7 @@ class _HomeState extends State<Home> {
       _dashboard(),
       OrdersPage(orders: orders),
       KitchenPage(orders: orders.where((o) => !o.completed).toList()),
-      CompleteOrdersPage(orders: orders, onComplete: (o) => setState(() => o.completed = true)),
+      CompleteOrdersPage(orders: orders, onComplete: (o) { setState(() => o.completed = true); _persistLocalOrders(); }),
       ReportsPage(orders: orders, currency: currency),
     ];
     return Scaffold(
@@ -298,6 +344,8 @@ class _HomeState extends State<Home> {
         _nav(Icons.soup_kitchen, 'Kitchen & Orders', () => setState(() => tab = 2)),
         if (posCurrentCashier.startsWith('Owner')) ...[
           _nav(Icons.store, 'Branches', () => open(const BranchManagementPage())),
+          _nav(Icons.qr_code_2, 'QR Menu', () => open(const PosQrMenuPage())),
+          _nav(Icons.backup, 'Backup & Restore', () => open(BackupRestorePage(orders: orders, onRestored: (items) { setState(() { orders..clear()..addAll(items); next = (orders.map((o) => o.no).fold<int>(1000, (a,b) => a>b?a:b))+1; }); _persistLocalOrders(); }))),
           _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
           _nav(Icons.badge, 'Floors & Cashier Logins', () => open(const FloorCashierAccountsPage())),
           _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
@@ -989,5 +1037,70 @@ class _SalesCashControlPageState extends State<SalesCashControlPage> {
   Widget _line(String label, String value, {bool bold = false}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Row(children: [Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w900 : FontWeight.w500))), Text(value, style: TextStyle(fontWeight: FontWeight.w900, color: bold ? red : null))]),
+  );
+}
+
+
+class BackupRestorePage extends StatefulWidget {
+  const BackupRestorePage({super.key, required this.orders, required this.onRestored});
+  final List<Order> orders;
+  final ValueChanged<List<Order>> onRestored;
+  @override State<BackupRestorePage> createState() => _BackupRestorePageState();
+}
+class _BackupRestorePageState extends State<BackupRestorePage> {
+  bool busy = false;
+  Future<void> _backup() async {
+    setState(() => busy = true);
+    try {
+      await PosOfflineStore.exportBackup({
+        'orders': widget.orders.map((o) => o.toJson()).toList(),
+        'branches': posBranches,
+        'activeBranch': posActiveBranch,
+        'hallsByBranch': posHallsByBranch,
+        'tablesByBranch': posTablesByBranch,
+        'menu': posMenu,
+        'menuCategories': posMenuCategories,
+        'menuCategoryByItem': posMenuCategoryByItem,
+        'restaurantName': posRestaurantName,
+        'restaurantAddress': posRestaurantAddress,
+        'restaurantPhone': posRestaurantPhone,
+        'currency': posCurrency,
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup export process complete.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Backup nahi ban saka: $e')));
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+  Future<void> _restore() async {
+    final yes = await showDialog<bool>(context: context, builder: (d) => AlertDialog(
+      title: const Text('Restore backup?'),
+      content: const Text('Restore karne se is device ke current orders replace ho jayenge. Pehle current backup export kar lein.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Restore'))],
+    ));
+    if (yes != true) return;
+    setState(() => busy = true);
+    try {
+      final data = await PosOfflineStore.importBackup();
+      if (data == null) return;
+      final rows = (data['orders'] as List? ?? []).map((e) => Map<String,dynamic>.from(e as Map)).toList();
+      final restored = rows.map(Order.fromJson).toList();
+      await PosOfflineStore.restoreOrders(restored.map((o) => o.toJson()).toList());
+      widget.onRestored(restored);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${restored.length} orders restore ho gaye.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Restore fail: $e')));
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Backup & Restore')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      Card(child: ListTile(leading: const Icon(Icons.storage, color: red), title: const Text('Local offline orders'), subtitle: Text('${widget.orders.length} orders saved in this app session/device store.'))),
+      const SizedBox(height: 12),
+      FilledButton.icon(onPressed: busy ? null : _backup, icon: const Icon(Icons.backup), label: const Text('Export Backup JSON')),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(onPressed: busy ? null : _restore, icon: const Icon(Icons.restore), label: const Text('Restore from Backup')),
+      if (busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+      const Padding(padding: EdgeInsets.only(top: 16), child: Text('Note: Is version mein backup user ke phone/files mein export hota hai. Automatic scheduled cloud backup abhi configure nahi; cloud sync ke liye Dogar ka dedicated Firebase project aur secure Firestore rules lazmi hain.', style: TextStyle(color: Colors.black54))),
+    ]),
   );
 }
