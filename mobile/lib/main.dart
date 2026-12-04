@@ -424,7 +424,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     try {
       await _persistLocalOrders();
       await posSaveConfiguration();
-      await _createAutomaticBackup();
     } catch (error) {
       debugPrint('POS auto-save failed: $error');
     } finally {
@@ -1613,8 +1612,11 @@ class _HallsPageState extends State<HallsPage> {
     c.dispose(); return result;
   }
   Future<void> _addHall() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const FloorCashierAccountsPage()));
-    if (mounted) setState(() {});
+    final n = await _nameDialog('Add Hall / Floor');
+    if (n != null && n.isNotEmpty && !posHalls.contains(n)) {
+      setState(() { posHalls.add(n); posTables[n] = <String>[]; posOrderTakers[n] = <String>[]; });
+      await posSaveConfiguration();
+    }
   }
   Future<void> _renameHall(String old) async {
     final n = await _nameDialog('Rename Hall / Floor', old);
@@ -1625,7 +1627,6 @@ class _HallsPageState extends State<HallsPage> {
         posOrderTakers[n] = posOrderTakers.remove(old) ?? <String>[];
         if (posDefaultHallByBranch[posActiveBranch] == old) posDefaultHallByBranch[posActiveBranch] = n;
       });
-      await FloorCashierAccounts.renameFloor(old, n);
       await posSaveConfiguration();
     }
   }
@@ -1637,7 +1638,6 @@ class _HallsPageState extends State<HallsPage> {
       posOrderTakers.remove(hall);
       if (posDefaultHallByBranch[posActiveBranch] == hall) posDefaultHallByBranch[posActiveBranch] = posHalls.first;
     });
-    await FloorCashierAccounts.remove(hall);
     await posSaveConfiguration();
   }
   Future<void> _addTable(String hall) async {
