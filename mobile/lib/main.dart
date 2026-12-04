@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'management.dart';
@@ -36,7 +37,7 @@ final List<Map<String, dynamic>> posCashExpenses = [];
 
 
 class Order {
-  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.syncStatus = 'pending'}) : createdAt = createdAt ?? DateTime.now();
+  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.syncStatus = 'pending', this.expectedMinutes = 10}) : createdAt = createdAt ?? DateTime.now();
   factory Order.fromJson(Map<String, dynamic> json) => Order(
     (json['no'] as num).toInt(), json['type'] as String? ?? 'Dine-in',
     json['branch'] as String? ?? 'Main Branch', json['hall'] as String? ?? '—',
@@ -49,6 +50,7 @@ class Order {
     createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
     completed: json['completed'] == true,
     syncStatus: json['syncStatus'] as String? ?? 'pending',
+    expectedMinutes: (json['expectedMinutes'] as num? ?? 10).toInt(),
   );
   Map<String, dynamic> toJson() => {
     'localId': base64Url.encode(utf8.encode('${branch}:${no}:${createdAt.microsecondsSinceEpoch}')).replaceAll('=', ''), 'no': no, 'type': type, 'branch': branch,
@@ -56,7 +58,7 @@ class Order {
     'subtotal': subtotal, 'discount': discount, 'discountGivenBy': discountGivenBy,
     'discountFor': discountFor, 'discountReason': discountReason, 'total': total,
     'currency': currency, 'createdAt': createdAt.toIso8601String(),
-    'completed': completed, 'syncStatus': syncStatus,
+    'completed': completed, 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes,
   };
   final int no;
   final String type, branch, hall, table, served, currency;
@@ -67,8 +69,11 @@ class Order {
   DateTime createdAt;
   bool completed;
   String syncStatus;
+  int expectedMinutes;
+  int get minutesLate => (DateTime.now().difference(createdAt).inMinutes - expectedMinutes).clamp(0, 100000);
   void mergeItems(Order newer) {
     syncStatus = 'pending';
+    if (newer.expectedMinutes > expectedMinutes) expectedMinutes = newer.expectedMinutes;
     for (final entry in newer.items.entries) { items.update(entry.key, (v) => v + entry.value, ifAbsent: () => entry.value); }
     subtotal += newer.subtotal;
     discount += newer.discount;
@@ -371,6 +376,7 @@ class _HomeState extends State<Home> {
   final orders = <Order>[];
   Timer? syncTimer;
   Timer? dashboardTimer;
+  Timer? alertBeepTimer;
   int next = 1001, tab = 0;
   String currency = posCurrency, restaurant = posRestaurantName;
   List<Order> get activeBranchOrders => orders.where((o) => o.branch == posActiveBranch).toList();
@@ -383,8 +389,19 @@ class _HomeState extends State<Home> {
     syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       PosOfflineStore.syncPending();
     });
-    dashboardTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
+    dashboardTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+        final hasCritical = activeBranchOrders.any((o) => !o.completed && o.minutesLate >= 5);
+        if (hasCritical && (alertBeepTimer == null || !alertBeepTimer!.isActive)) {
+          alertBeepTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+            if (mounted && activeBranchOrders.any((o) => !o.completed && o.minutesLate >= 5)) {
+              SystemSound.play(SystemSoundType.alert);
+            } else { alertBeepTimer?.cancel(); alertBeepTimer = null; }
+          });
+          SystemSound.play(SystemSoundType.alert);
+        } else if (!hasCritical) { alertBeepTimer?.cancel(); alertBeepTimer = null; }
+      }
     });
   }
 
@@ -392,6 +409,7 @@ class _HomeState extends State<Home> {
   void dispose() {
     syncTimer?.cancel();
     dashboardTimer?.cancel();
+    alertBeepTimer?.cancel();
     super.dispose();
   }
 
@@ -600,8 +618,8 @@ class _HomeState extends State<Home> {
     ListTile(leading: const Icon(Icons.groups, color: red), title: const Text('Staff & Roles'), trailing: const Icon(Icons.chevron_right), onTap: () => open(const StaffManagementPage())),
   ]);
 
-  static const int lateWarningMinutes = 10;
-  static const int criticalWarningMinutes = 15;
+  static const int lateWarningMinutes = 1;
+  static const int criticalWarningMinutes = 5;
 
   Widget _liveTablesSection() {
     final allTables = <MapEntry<String, String>>[];
@@ -611,7 +629,7 @@ class _HomeState extends State<Home> {
       }
     }
     final activeDineIn = activeBranchOrders.where((o) => !o.completed && o.type == 'Dine-in').toList();
-    final late = activeDineIn.where((o) => DateTime.now().difference(o.createdAt).inMinutes >= lateWarningMinutes).toList();
+    final late = activeDineIn.where((o) => o.minutesLate >= lateWarningMinutes).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Expanded(child: Text('LIVE TABLES', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
@@ -619,12 +637,12 @@ class _HomeState extends State<Home> {
       ]),
       const SizedBox(height: 8),
       if (late.isNotEmpty) ...late.map((o) {
-        final mins = DateTime.now().difference(o.createdAt).inMinutes;
+        final mins = o.minutesLate;
         final critical = mins >= criticalWarningMinutes;
         return Card(color: critical ? const Color(0xffffe5e5) : const Color(0xfffff4e5), child: ListTile(
           dense: true, leading: Icon(Icons.warning_amber_rounded, color: critical ? Colors.red : Colors.deepOrange),
           title: Text('Order #${o.no} • ${o.hall} / ${o.table}', style: const TextStyle(fontWeight: FontWeight.w900)),
-          subtitle: Text('${mins} minutes elapsed • ${critical ? 'URGENT — check kitchen' : 'Order is getting late'}'),
+          subtitle: Text('${mins} min beyond expected ready time • ${critical ? 'URGENT — check kitchen' : 'Please check kitchen'}'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => open(KitchenPage(orders: [o])),
         ));
@@ -635,7 +653,7 @@ class _HomeState extends State<Home> {
         final matching = activeDineIn.where((o) => o.hall == entry.key && o.table == entry.value).toList();
         final occupied = matching.isNotEmpty;
         final order = occupied ? matching.first : null;
-        final mins = order == null ? 0 : DateTime.now().difference(order.createdAt).inMinutes;
+        final mins = order == null ? 0 : order.minutesLate;
         final isLate = occupied && mins >= lateWarningMinutes;
         final color = !occupied ? Colors.green : (isLate ? Colors.red : Colors.deepOrange);
         return SizedBox(width: 132, child: Material(color: Colors.white, borderRadius: BorderRadius.circular(16), child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () { if (order != null) open(KitchenPage(orders: [order])); else newOrder(); }, child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -643,11 +661,11 @@ class _HomeState extends State<Home> {
           Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
           Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black54)),
           const SizedBox(height: 3),
-          Text(!occupied ? 'AVAILABLE' : (isLate ? 'LATE • ${mins}m' : 'OCCUPIED • ${mins}m'), style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900)),
+          Text(!occupied ? 'AVAILABLE' : (isLate ? 'LATE • ${mins}m' : 'OCCUPIED' ), style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900)),
         ]))));
       })),
       const SizedBox(height: 6),
-      const Text('Green: available • Orange: occupied • Red: late (10+ min). Tap a table to open its order or start a new one.', style: TextStyle(fontSize: 11, color: Colors.black54)),
+      const Text('Green: available • Orange: occupied • Red: late (1+ min). Tap a table to open its order or start a new one.', style: TextStyle(fontSize: 11, color: Colors.black54)),
     ]);
   }
 
@@ -798,8 +816,9 @@ class _NewOrderState extends State<NewOrder> {
         style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
         onPressed: cart.isEmpty || served.trim().isEmpty || ((double.tryParse(discount.text) ?? 0) > 0 && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
           final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal).toDouble();
+          final estimatedMinutes = cart.keys.map((item) => posMenuPrepMinutes[item] ?? 10).fold<int>(0, (a,b) => a > b ? a : b);
           final order = Order(widget.no, type, posActiveBranch, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
-            served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency);
+            served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency, expectedMinutes: estimatedMinutes);
           final savedOrder = widget.onSave(order);
           Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: savedOrder)));
         },
@@ -958,8 +977,8 @@ class KitchenPage extends StatelessWidget {
       children: orders.map((o) => Card(child: ListTile(
         leading: const Icon(Icons.soup_kitchen, color: red),
         title: Text('KOT #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
-        subtitle: Text('${o.hall} / ${o.table} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed • ${o.items.entries.map((e) => '${e.value}× ${e.key}').join(', ')}'),
-        trailing: DateTime.now().difference(o.createdAt).inMinutes >= 15 ? const Icon(Icons.warning_rounded, color: Colors.red, size: 28) : (DateTime.now().difference(o.createdAt).inMinutes >= 10 ? const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange, size: 26) : null),
+        subtitle: Text('${o.hall} / ${o.table} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed • ETA ${o.expectedMinutes}m • ${o.minutesLate}m late • ${o.items.entries.map((e) => '${e.value}× ${e.key}').join(', ')}'),
+        trailing: o.minutesLate >= 5 ? const Icon(Icons.warning_rounded, color: Colors.red, size: 28) : (o.minutesLate >= 1 ? const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange, size: 26) : null),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
       ))).toList(),
     ),
