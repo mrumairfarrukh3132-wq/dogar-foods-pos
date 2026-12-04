@@ -11,6 +11,19 @@ import 'package:firebase_core/firebase_core.dart';
 class PosOfflineStore {
   static const _ordersKey = 'dogar_pos_orders_v2';
   static const _cloudEnabledKey = 'dogar_pos_cloud_sync_enabled';
+  static const _configKey = 'dogar_pos_config_v1';
+
+  static Future<void> saveConfiguration(Map<String, dynamic> config) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_configKey, jsonEncode(config));
+  }
+
+  static Future<Map<String, dynamic>> loadConfiguration() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_configKey);
+    if (raw == null) return {};
+    try { return Map<String, dynamic>.from(jsonDecode(raw) as Map); } catch (_) { return {}; }
+  }
 
   static Future<List<Map<String, dynamic>>> loadOrders() async {
     final prefs = await SharedPreferences.getInstance();
