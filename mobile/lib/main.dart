@@ -23,7 +23,7 @@ Future<void> main() async {
   } catch (error) {
     firebaseError = error;
   }
-  runApp(RestaurantPosApp(firebaseError: firebaseError));
+  runApp(DogarApp(firebaseError: firebaseError));
 }
 
 const red = Color(0xFFC62828);
@@ -663,7 +663,7 @@ class _HomeState extends State<Home> {
           Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black54)),
           const SizedBox(height: 3),
           Text(!occupied ? 'AVAILABLE' : (isLate ? 'LATE • ${mins}m' : 'OCCUPIED' ), style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900)),
-        ]))));
+        ])))));
       })),
       const SizedBox(height: 6),
       const Text('Green: available • Orange: occupied • Red: late (1+ min). Tap a table to open its order or start a new one.', style: TextStyle(fontSize: 11, color: Colors.black54)),
