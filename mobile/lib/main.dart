@@ -1917,6 +1917,10 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         'restaurantPhone': posRestaurantPhone,
         'restaurantLogoBase64': posRestaurantLogoBase64, 'restaurantDisplayText': posRestaurantDisplayText,
         'orderTakerTablesByBranch': posOrderTakerTablesByBranch,
+        'menuPrepMinutes': posMenuPrepMinutes,
+        'staffProfiles': posStaffProfiles,
+        'openingCash': posOpeningCash,
+        'cashExpenses': posCashExpenses,
         'currency': posCurrency,
       });
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved ? 'Backup file save ho gayi.' : 'Backup save cancel kar di gayi.')));
@@ -1969,6 +1973,12 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         posOrderTakerTablesByBranch..clear()..addAll(assignedTablesData.map((branch, hallsData) => MapEntry(branch.toString(), (hallsData as Map).map((hall, takers) => MapEntry(hall.toString(), (takers as Map).map((taker, tables) => MapEntry(taker.toString(), List<String>.from(tables as List))))))));
       }
       posCurrency = data['currency'] as String? ?? posCurrency;
+      final prepData = data['menuPrepMinutes'] as Map? ?? {};
+      if (prepData.isNotEmpty) { posMenuPrepMinutes..clear()..addAll(prepData.map((k,v) => MapEntry(k.toString(), (v as num).toInt()))); }
+      final staffData = data['staffProfiles'] as Map? ?? {};
+      if (staffData.isNotEmpty) { posStaffProfiles..clear()..addAll(staffData.map((k,v) => MapEntry(k.toString(), Map<String,dynamic>.from(v as Map)))); }
+      posOpeningCash = (data['openingCash'] as num? ?? posOpeningCash).toDouble();
+      posCashExpenses..clear()..addAll((data['cashExpenses'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)));
       await posSaveConfiguration();
       final rows = (data['orders'] as List? ?? []).map((e) => Map<String,dynamic>.from(e as Map)).toList();
       final restored = rows.map(Order.fromJson).toList();
