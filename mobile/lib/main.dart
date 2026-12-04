@@ -471,7 +471,7 @@ class _HomeState extends State<Home> {
     return Scaffold(
       appBar: AppBar(title: Text(restaurant, style: const TextStyle(fontWeight: FontWeight.w900))),
       drawer: Drawer(child: ListView(children: [
-        const DrawerHeader(decoration: BoxDecoration(color: red), child: Align(
+        const DrawerHeader(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xff8e0000), red], begin: Alignment.topLeft, end: Alignment.bottomRight)), child: Align(
           alignment: Alignment.bottomLeft,
           child: Text('DOGAR POS\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
         )),
@@ -519,9 +519,31 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget _nav(IconData icon, String title, VoidCallback action) => ListTile(
-    leading: Icon(icon, color: red), title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-    onTap: () { Navigator.pop(context); action(); },
+  Widget _nav(IconData icon, String title, VoidCallback action) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        splashColor: red.withValues(alpha: .10),
+        highlightColor: red.withValues(alpha: .05),
+        onTap: () { Navigator.pop(context); action(); },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+          child: Row(children: [
+            Container(
+              width: 38, height: 38,
+              decoration: BoxDecoration(color: red.withValues(alpha: .09), borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: red, size: 21),
+            ),
+            const SizedBox(width: 13),
+            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+            const Icon(Icons.chevron_right, color: Color(0xFFB7B7B7), size: 20),
+          ]),
+        ),
+      ),
+    ),
   );
 
   Widget _dashboard() => ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 100), children: [
