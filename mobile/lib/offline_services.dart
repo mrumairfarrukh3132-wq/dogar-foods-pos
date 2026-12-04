@@ -3,17 +3,21 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
 
-/// Local-only storage. Operational data stays on this device; backups are portable.
+/// Local-only SQLite storage. Portable JSON snapshots are stored alongside it.
 class PosOfflineStore {
   static const _folderName = 'Dogar POS';
-  static const _ordersFile = 'Database/orders.json';
-  static const _configFile = 'Database/configuration.json';
   static const _backupFolder = 'Backups';
-  static const _managedFolders = <String>['Database', 'Backups', 'Daily Reports', 'Sales Reports', 'Item Reports', 'Bills', 'KOT Records', 'Restaurant Logo', 'Exported Data', 'Restore History'];
+  static const _managedFolders = <String>[
+    'Database', 'Backups', 'Daily Reports', 'Sales Reports', 'Item Reports',
+    'Bills', 'KOT Records', 'Restaurant Logo', 'Exported Data', 'Restore History',
+  ];
+
+  static Database? _db;
+  static Future<Database>? _opening;
 
   static Future<Directory> dataDirectory() async {
-    // App-private persistent storage survives back navigation and process termination.
     final base = await getApplicationSupportDirectory();
     final dir = Directory('${base.path}/$_folderName');
     if (!await dir.exists()) await dir.create(recursive: true);
@@ -21,27 +25,30 @@ class PosOfflineStore {
       final child = Directory('${dir.path}/$folder');
       if (!await child.exists()) await child.create(recursive: true);
     }
-    // Migrate the previous app-support folder without deleting its source.
+
+    // Preserve data from the previous JSON-only release. Never delete the source.
     final previous = Directory('${base.path}/RestaurantPOS');
     if (previous.path != dir.path && await previous.exists()) {
-      for (final name in [_ordersFile, _configFile]) {
-        final oldFile = File('${previous.path}/${name.split('/').last}');
-        final newFile = File('${dir.path}/$name');
-        if (await oldFile.exists() && !await newFile.exists()) { await newFile.parent.create(recursive: true); await oldFile.copy(newFile.path); }
+      for (final name in ['orders.json', 'configuration.json']) {
+        final oldFile = File('${previous.path}/$name');
+        final newFile = File('${dir.path}/Database/$name');
+        if (await oldFile.exists() && !await newFile.exists()) {
+          await oldFile.copy(newFile.path);
+        }
       }
     }
-    // One-time migration from the earlier external app-files folder, if it contains user data.
     try {
-      final legacyBase = await getExternalStorageDirectory();
-      if (legacyBase != null) {
-        final legacy = Directory('${legacyBase.path}/$_folderName');
-        if (await legacy.exists()) {
-          for (final name in [_ordersFile, _configFile]) {
-            final oldFile = File('${legacy.path}/${name.split('/').last}');
-            final newFile = File('${dir.path}/$name');
-            if (await oldFile.exists() && !await newFile.exists()) {
-              await newFile.parent.create(recursive: true);
-              await oldFile.copy(newFile.path);
+      final externalBase = await getExternalStorageDirectory();
+      if (externalBase != null) {
+        for (final legacyName in ['RestaurantPOS', _folderName]) {
+          final legacy = Directory('${externalBase.path}/$legacyName');
+          if (await legacy.exists()) {
+            for (final name in ['orders.json', 'configuration.json']) {
+              final oldFile = File('${legacy.path}/$name');
+              final newFile = File('${dir.path}/Database/$name');
+              if (await oldFile.exists() && !await newFile.exists()) {
+                await oldFile.copy(newFile.path);
+              }
             }
           }
         }
@@ -50,51 +57,113 @@ class PosOfflineStore {
     return dir;
   }
 
-  static Future<File> _file(String name) async {
-    final dir = await dataDirectory();
-    final file = File('${dir.path}/$name');
-    await file.parent.create(recursive: true);
-    return file;
-  }
-
-  static Future<void> _writeJson(String name, Object value) async {
-    final file = await _file(name);
-    final temp = File('${file.path}.tmp');
-    await temp.writeAsString(jsonEncode(value), flush: true);
-    // On Android/Linux rename replaces the target atomically after the flushed temp write.
-    await temp.rename(file.path);
-  }
-
-  static Future<dynamic> _readJson(String name) async {
+  static Future<Database> _database() async {
+    if (_db != null) return _db!;
+    if (_opening != null) return _opening!;
+    _opening = _openDatabase();
     try {
-      final file = await _file(name);
-      if (!await file.exists()) return null;
-      return jsonDecode(await file.readAsString());
-    } catch (_) { return null; }
+      _db = await _opening!;
+      return _db!;
+    } finally {
+      _opening = null;
+    }
   }
 
-  static Future<void> saveConfiguration(Map<String, dynamic> config) =>
-      _writeJson(_configFile, config);
+  static Future<Database> _openDatabase() async {
+    final root = await dataDirectory();
+    final path = '${root.path}/Database/dogar_pos.db';
+    final db = await openDatabase(
+      path,
+      version: 1,
+      onCreate: (database, version) async {
+        await database.execute('CREATE TABLE app_config (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)');
+        await database.execute('CREATE TABLE orders (local_id TEXT PRIMARY KEY, order_no INTEGER, created_at TEXT, payload TEXT NOT NULL)');
+        await database.execute('CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+      },
+    );
+    await _migrateLegacyJson(db, root);
+    return db;
+  }
+
+  static Future<void> _migrateLegacyJson(Database db, Directory root) async {
+    final migrated = await db.query('app_meta', where: 'key = ?', whereArgs: ['legacy_json_migrated'], limit: 1);
+    if (migrated.isNotEmpty) return;
+
+    final configFile = File('${root.path}/Database/configuration.json');
+    if (await configFile.exists()) {
+      try {
+        final value = jsonDecode(await configFile.readAsString());
+        if (value is Map) {
+          await db.insert('app_config', {'id': 1, 'payload': jsonEncode(value)}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+      } catch (_) {}
+    }
+
+    final ordersFile = File('${root.path}/Database/orders.json');
+    if (await ordersFile.exists()) {
+      try {
+        final value = jsonDecode(await ordersFile.readAsString());
+        if (value is List) {
+          final batch = db.batch();
+          for (var i = 0; i < value.length; i++) {
+            final row = Map<String, dynamic>.from(value[i] as Map);
+            final localId = row['localId']?.toString() ?? 'legacy-$i-${row['no'] ?? 0}';
+            batch.insert('orders', {
+              'local_id': localId,
+              'order_no': (row['no'] as num?)?.toInt() ?? 0,
+              'created_at': row['createdAt']?.toString() ?? '',
+              'payload': jsonEncode(row),
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      } catch (_) {}
+    }
+    await db.insert('app_meta', {'key': 'legacy_json_migrated', 'value': DateTime.now().toIso8601String()}, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  static Future<void> saveConfiguration(Map<String, dynamic> config) async {
+    final db = await _database();
+    await db.insert('app_config', {'id': 1, 'payload': jsonEncode(config)}, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
 
   static Future<Map<String, dynamic>> loadConfiguration() async {
-    final value = await _readJson(_configFile);
+    final db = await _database();
+    final rows = await db.query('app_config', where: 'id = ?', whereArgs: [1], limit: 1);
+    if (rows.isEmpty) return {};
+    final value = jsonDecode(rows.first['payload'] as String);
     return value is Map ? Map<String, dynamic>.from(value) : {};
   }
 
   static Future<List<Map<String, dynamic>>> loadOrders() async {
-    final value = await _readJson(_ordersFile);
-    if (value is! List) return [];
-    return value.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+    final db = await _database();
+    final rows = await db.query('orders', orderBy: 'created_at DESC');
+    return rows.map((row) => Map<String, dynamic>.from(jsonDecode(row['payload'] as String) as Map)).toList();
   }
 
-  static Future<void> saveOrders(List<Map<String, dynamic>> orders) =>
-      _writeJson(_ordersFile, orders);
+  static Future<void> saveOrders(List<Map<String, dynamic>> orders) async {
+    final db = await _database();
+    await db.transaction((txn) async {
+      await txn.delete('orders');
+      final batch = txn.batch();
+      for (var i = 0; i < orders.length; i++) {
+        final row = orders[i];
+        final localId = row['localId']?.toString() ?? 'row-$i-${row['no'] ?? 0}';
+        batch.insert('orders', {
+          'local_id': localId,
+          'order_no': (row['no'] as num?)?.toInt() ?? 0,
+          'created_at': row['createdAt']?.toString() ?? '',
+          'payload': jsonEncode(row),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+    });
+  }
 
-  // Internet/cloud sync intentionally disabled in offline-only mode.
+  // Internet/cloud sync is intentionally removed from this offline-only build.
   static Future<bool> get cloudSyncEnabled async => false;
   static Future<void> setCloudSyncEnabled(bool enabled) async {}
   static Future<int> syncPending() async => 0;
-
 
   /// Writes a timestamped, verified local snapshot. Keeps the newest 30 copies.
   static Future<File> createAutomaticBackup(Map<String, dynamic> snapshot) async {
@@ -110,7 +179,6 @@ class PosOfflineStore {
       ...snapshot,
     };
     await temp.writeAsString(const JsonEncoder.withIndent('  ').convert(payload), flush: true);
-    // Verify the temporary file before publishing it as a completed backup.
     final decoded = jsonDecode(await temp.readAsString());
     if (decoded is! Map || decoded['format'] != 'dogar-pos-backup-v1') {
       throw Exception('Automatic backup verification failed.');
@@ -130,13 +198,17 @@ class PosOfflineStore {
     final dir = Directory('${root.path}/$_backupFolder');
     if (!await dir.exists()) return [];
     final files = await dir.list().where((e) => e is File && e.path.endsWith('.json')).cast<File>().toList();
-    files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-    return files.map((file) => <String, dynamic>{
-      'name': file.uri.pathSegments.last,
-      'path': file.path,
-      'size': file.lengthSync(),
-      'modified': file.lastModifiedSync().toIso8601String(),
-    }).toList();
+    final items = <Map<String, dynamic>>[];
+    for (final file in files) {
+      items.add({
+        'name': file.uri.pathSegments.last,
+        'path': file.path,
+        'size': await file.length(),
+        'modified': (await file.lastModified()).toIso8601String(),
+      });
+    }
+    items.sort((a, b) => (b['modified'] as String).compareTo(a['modified'] as String));
+    return items;
   }
 
   static Future<Map<String, dynamic>> localStorageSummary() async {
@@ -164,8 +236,8 @@ class PosOfflineStore {
       }),
     ));
     final savedPath = await FilePicker.platform.saveFile(
-      dialogTitle: 'Save Restaurant POS backup',
-      fileName: 'restaurant-pos-backup-${DateTime.now().millisecondsSinceEpoch}.json',
+      dialogTitle: 'Save Dogar POS backup',
+      fileName: 'dogar-pos-backup-${DateTime.now().millisecondsSinceEpoch}.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
       bytes: bytes,
@@ -190,11 +262,11 @@ class PosOfflineStore {
     if (decoded is! Map ||
         (decoded['format'] != 'restaurant-pos-backup-v1' &&
          decoded['format'] != 'dogar-pos-backup-v1')) {
-      throw Exception('Ye valid Restaurant POS backup file nahi hai.');
+      throw Exception('Ye valid Dogar POS backup file nahi hai.');
     }
     return Map<String, dynamic>.from(decoded);
   }
 
   static Future<void> restoreOrders(List<Map<String, dynamic>> orders) =>
-      _writeJson(_ordersFile, orders);
+      saveOrders(orders);
 }
