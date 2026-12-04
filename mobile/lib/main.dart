@@ -3,29 +3,15 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'management.dart';
-import 'floor_accounts.dart';
 import 'offline_services.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  Object? firebaseError;
-  try {
-    await Firebase.initializeApp(
-      options: const FirebaseOptions(
-        apiKey: 'AIzaSyAWCHUuURi_JRjE3DmTlQXJb8P87JAG5gU',
-        appId: '1:554139632266:android:de6d14a929ba07f820e373',
-        messagingSenderId: '554139632266',
-        projectId: 'committee-plus',
-      ),
-    );
-  } catch (error) {
-    firebaseError = error;
-  }
-  runApp(DogarApp(firebaseError: firebaseError));
+  // Create the local data and backup folders before the first screen opens.
+  await PosOfflineStore.dataDirectory();
+  runApp(const DogarApp());
 }
 
 const red = Color(0xFFC62828);
@@ -116,8 +102,7 @@ class DogarPageTransitionsBuilder extends PageTransitionsBuilder {
 }
 
 class DogarApp extends StatelessWidget {
-  const DogarApp({super.key, this.firebaseError});
-  final Object? firebaseError;
+  const DogarApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Restaurant POS',
@@ -191,187 +176,7 @@ class DogarApp extends StatelessWidget {
         TargetPlatform.windows: DogarPageTransitionsBuilder(),
       }),
     ),
-    home: firebaseError == null ? const AuthGate() : FirebaseSetupError(message: firebaseError.toString()),
-  );
-}
-
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
-  @override
-  Widget build(BuildContext context) => StreamBuilder<User?>(
-    stream: FirebaseAuth.instance.authStateChanges(),
-    builder: (context, snapshot) {
-      if (snapshot.hasError) {
-        return FirebaseSetupError(message: snapshot.error.toString());
-      }
-      if (snapshot.connectionState == ConnectionState.waiting) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator(color: red)));
-      }
-      final user = snapshot.data;
-      if (user == null) return const LoginPage();
-      if ((user.email ?? '').toLowerCase() == posOwnerEmail) {
-        posCurrentCashier = 'Owner — $posOwnerEmail';
-        return const Home();
-      }
-      return FutureBuilder<Map<String, Map<String, String>>>(
-        future: FloorCashierAccounts.load(),
-        builder: (context, accountsSnapshot) {
-          if (accountsSnapshot.connectionState != ConnectionState.done) {
-            return const Scaffold(body: Center(child: CircularProgressIndicator(color: red)));
-          }
-          final matched = posStaffProfiles.entries.where((entry) =>
-            (entry.value['email'] as String? ?? '').toLowerCase() == (user.email ?? '').toLowerCase() &&
-            entry.value['role'] == 'Cashier').toList();
-          if (matched.isEmpty) return const AccessDeniedPage();
-          posCurrentCashier = matched.first.key;
-          return const Home();
-        },
-      );
-    },
-  );
-}
-
-class AccessDeniedPage extends StatelessWidget {
-  const AccessDeniedPage({super.key});
-  @override Widget build(BuildContext context) => Scaffold(
-    body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
-      mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.no_accounts, color: red, size: 54),
-        const SizedBox(height: 12),
-        const Text('POS Access Not Assigned', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 8),
-        const Text('Is Firebase email ko POS staff list mein authorize nahi kiya gaya. Owner/Manager se access assign karwayein.', textAlign: TextAlign.center),
-        const SizedBox(height: 16),
-        FilledButton.icon(onPressed: () => FirebaseAuth.instance.signOut(), icon: const Icon(Icons.logout), label: const Text('Sign Out')),
-      ],
-    ))),
-  );
-}
-
-class FirebaseSetupError extends StatelessWidget {
-  const FirebaseSetupError({super.key, required this.message});
-  final String message;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
-      mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.cloud_off, color: red, size: 54),
-        const SizedBox(height: 12),
-        const Text('Firebase connection issue', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 8),
-        Text(message, textAlign: TextAlign.center),
-      ],
-    ))),
-  );
-}
-
-class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
-  @override State<LoginPage> createState() => _LoginPageState();
-}
-class _LoginPageState extends State<LoginPage> {
-  final email = TextEditingController(text: 'umairfarrukh3132@gmail.com');
-  final password = TextEditingController();
-  bool busy = false, hidePassword = true;
-  @override void dispose() { email.dispose(); password.dispose(); super.dispose(); }
-
-  String _message(FirebaseAuthException e) {
-    switch (e.code) {
-      case 'invalid-email': return 'Email address sahi nahi hai.';
-      case 'user-not-found': return 'Is email ka Firebase account nahi mila.';
-      case 'wrong-password':
-      case 'invalid-credential': return 'Email ya password ghalat hai.';
-      case 'user-disabled': return 'Ye account disable hai.';
-      case 'too-many-requests': return 'Bohat zyada attempts. Kuch dair baad dobara koshish karein.';
-      case 'network-request-failed': return 'Internet connection check karein.';
-      case 'operation-not-allowed': return 'Firebase mein Email/Password provider enable nahi hai.';
-      default: return e.message ?? 'Login nahi ho saka. Dobara koshish karein.';
-    }
-  }
-
-  Future<void> _signIn() async {
-    if (email.text.trim().isEmpty || password.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Email aur password dono likhein.')));
-      return;
-    }
-    setState(() => busy = true);
-    try {
-      final loginEmail = await FloorCashierAccounts.resolveLoginEmail(email.text);
-      if (loginEmail == null) {
-        throw FirebaseAuthException(code: 'user-not-found', message: 'Username nahi mila. Owner se cashier account banwayein.');
-      }
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: loginEmail, password: password.text,
-      );
-    } on FirebaseAuthException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_message(e))));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Login error: $e')));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> _resetPassword() async {
-    final value = email.text.trim();
-    if (value.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pehle email address likhein.')));
-      return;
-    }
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: value);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password reset email bhej di gayi hai.')));
-    } on FirebaseAuthException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_message(e))));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(gradient: LinearGradient(
-        colors: [Color(0xff8e0000), Color(0xffc62828), Color(0xfff7f7f8)],
-        begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .42, .42],
-      )),
-      child: SafeArea(child: Center(child: SingleChildScrollView(
-        padding: const EdgeInsets.all(22),
-        child: Column(children: [
-          const SizedBox(height: 24),
-          const Icon(Icons.restaurant, color: Colors.white, size: 58),
-          const SizedBox(height: 10),
-          const Text('RESTAURANT POS', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1)),
-          const SizedBox(height: 5),
-          const Text('POINT OF SALE', style: TextStyle(color: Colors.white70, letterSpacing: 2, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 34),
-          Card(elevation: 5, child: Padding(padding: const EdgeInsets.all(20), child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Welcome Back', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 5),
-              const Text('Owner email ya apna floor cashier username use karein.'),
-              const SizedBox(height: 20),
-              TextField(controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username, AutofillHints.email],
-                decoration: const InputDecoration(labelText: 'Owner Email / Cashier Username', prefixIcon: Icon(Icons.email_outlined))),
-              const SizedBox(height: 12),
-              TextField(controller: password, obscureText: hidePassword, autofillHints: const [AutofillHints.password],
-                onSubmitted: (_) => _signIn(),
-                decoration: InputDecoration(labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline),
-                  suffixIcon: IconButton(onPressed: () => setState(() => hidePassword = !hidePassword),
-                    icon: Icon(hidePassword ? Icons.visibility : Icons.visibility_off)))),
-              Align(alignment: Alignment.centerRight, child: TextButton(onPressed: busy ? null : _resetPassword, child: const Text('Forgot Password?'))),
-              const SizedBox(height: 8),
-              SizedBox(height: 52, child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white),
-                onPressed: busy ? null : _signIn,
-                child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('SIGN IN', style: TextStyle(fontWeight: FontWeight.w900)),
-              )),
-              const SizedBox(height: 10),
-              const Text('Account owner/admin Firebase Authentication mein staff accounts create karein. Public sign-up band rakha gaya hai.', textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: Colors.black54)),
-            ],
-          ))),
-        ]),
-      ))),
-    ),
+    home: const Home(),
   );
 }
 
@@ -383,6 +188,7 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> with WidgetsBindingObserver {
   final orders = <Order>[];
   Timer? syncTimer;
+  Timer? automaticBackupTimer;
   Timer? dashboardTimer;
   Timer? alertBeepTimer;
   bool _dataLoaded = false, _savingData = false;
@@ -397,6 +203,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _restoreLocalOrders();
     syncTimer = Timer.periodic(const Duration(seconds: 5), (_) { if (_dataLoaded) _saveEverything(); });
+    automaticBackupTimer = Timer.periodic(const Duration(seconds: 10), (_) { if (_dataLoaded) _createAutomaticBackup(); });
     dashboardTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {});
@@ -424,6 +231,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     syncTimer?.cancel();
+    automaticBackupTimer?.cancel();
     dashboardTimer?.cancel();
     alertBeepTimer?.cancel();
     super.dispose();
@@ -516,8 +324,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   Future<void> _showFirstRunGuide() async {
     final prefs = await SharedPreferences.getInstance();
-    final userId = FirebaseAuth.instance.currentUser?.uid ?? 'unknown';
-    final seenKey = 'dogar_pos_first_run_guide_v1_$userId';
+    const seenKey = 'dogar_pos_first_run_guide_v2_local_owner';
     if (prefs.getBool(seenKey) == true || !mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -535,11 +342,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               _FirstRunStep(number: '1', title: 'Restaurant Settings', detail: 'Naam, logo, address, phone aur currency set karein.'),
               _FirstRunStep(number: '2', title: 'Branches aur Tables', detail: 'Branch, floor/hall aur har hall ki tables banayein.'),
               _FirstRunStep(number: '3', title: 'Menu & Prices', detail: 'Categories, items, prices aur kitchen preparation time add karein.'),
-              _FirstRunStep(number: '4', title: 'Staff Setup', detail: 'Floor cashier accounts aur order takers ki table assignments set karein.'),
+              _FirstRunStep(number: '4', title: 'Staff Setup', detail: 'Staff names aur Order Takers ki table assignments set karein.'),
               _FirstRunStep(number: '5', title: 'Practice', detail: 'Staff ke saath aik test order, KOT aur final bill ka flow check karein.'),
               _FirstRunStep(number: '6', title: 'Daily Control', detail: 'Sales, cash entries, reports aur regular backup check karein.'),
               SizedBox(height: 10),
-              Text('Zaroori: Login ke liye internet/Firebase chahiye. Thermal printer aur cloud sync abhi mukammal working nahi hain.', style: TextStyle(color: Colors.red, fontSize: 12, height: 1.4)),
+              Text('Zaroori: POS ka local data internet ke baghair save hota hai. Backup folder aur printer ki compatibility check karte rahein.', style: TextStyle(color: Colors.red, fontSize: 12, height: 1.4)),
             ],
           )),
           actions: [
@@ -595,6 +402,20 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   Future<void> _persistLocalOrders() async {
     await PosOfflineStore.saveOrders(orders.map((o) => o.toJson()).toList());
+    if (_dataLoaded) await _createAutomaticBackup();
+  }
+
+  Future<void> _createAutomaticBackup() async {
+    if (!_dataLoaded) return;
+    try {
+      final config = await PosOfflineStore.loadConfiguration();
+      await PosOfflineStore.createAutomaticBackup({
+        ...config,
+        'orders': orders.map((o) => o.toJson()).toList(),
+      });
+    } catch (error) {
+      debugPrint('POS automatic backup failed: $error');
+    }
   }
 
   Future<void> _saveEverything() async {
@@ -603,6 +424,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     try {
       await _persistLocalOrders();
       await posSaveConfiguration();
+      await _createAutomaticBackup();
     } catch (error) {
       debugPrint('POS auto-save failed: $error');
     } finally {
@@ -648,12 +470,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           _nav(Icons.qr_code_2, 'QR Menu', () => open(const PosQrMenuPage())),
           _nav(Icons.backup, 'Backup & Restore', () => open(BackupRestorePage(orders: orders, onRestored: (items) { setState(() { orders..clear()..addAll(items); next = (orders.map((o) => o.no).fold<int>(1000, (a,b) => a>b?a:b))+1; }); _persistLocalOrders(); }))),
           _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
-          _nav(Icons.badge, 'Floors & Cashier Logins', () => open(const FloorCashierAccountsPage())),
           _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
           _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
         ],
         _nav(Icons.menu_book_outlined, 'How to Use This App', () => open(const PosHowToUsePage())),
-        _nav(Icons.logout, 'Sign Out', () { FirebaseAuth.instance.signOut(); }),
         _nav(Icons.settings, 'Restaurant Settings', () async {
           final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
             builder: (_) => PosSettingsPage(name: restaurant, currency: currency, address: posRestaurantAddress, phone: posRestaurantPhone, logoBase64: posRestaurantLogoBase64, displayText: posRestaurantDisplayText)));
