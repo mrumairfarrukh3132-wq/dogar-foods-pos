@@ -261,7 +261,8 @@ class PosOfflineStore {
     final decoded = jsonDecode(utf8.decode(bytes));
     if (decoded is! Map ||
         (decoded['format'] != 'restaurant-pos-backup-v1' &&
-         decoded['format'] != 'dogar-pos-backup-v1')) {
+         decoded['format'] != 'dogar-pos-backup-v1') ||
+        decoded['orders'] is! List) {
       throw Exception('Ye valid Dogar POS backup file nahi hai.');
     }
     return Map<String, dynamic>.from(decoded);
