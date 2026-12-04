@@ -51,7 +51,7 @@ Future<void> posSaveConfiguration() async {
     'hallsByBranch': posHallsByBranch, 'tablesByBranch': posTablesByBranch,
     'orderTakersByBranch': posOrderTakersByBranch,
     'defaultHallByBranch': posDefaultHallByBranch,
-    'menu': posMenu, 'menuCategories': posMenuCategories,
+    'menu': posMenu, 'menuPrepMinutes': posMenuPrepMinutes, 'menuCategories': posMenuCategories,
     'menuCategoryByItem': posMenuCategoryByItem,
     'printerMode': posPrinterMode, 'billPrinter': posBillPrinter,
     'kotPrinter': posKotPrinter, 'printerConnection': posPrinterConnection,
@@ -60,6 +60,7 @@ Future<void> posSaveConfiguration() async {
 
 final List<String> posMenuCategories=['Food','Drinks','Other'];
 final Map<String,double> posMenu={};
+final Map<String,int> posMenuPrepMinutes={};
 final Map<String,String> posMenuCategoryByItem={};
 
 class MenuManagementPage extends StatefulWidget{const MenuManagementPage({super.key});@override State<MenuManagementPage> createState()=>_MenuManagementPageState();}
@@ -69,17 +70,19 @@ class _MenuManagementPageState extends State<MenuManagementPage>{
  Future<void> _item([String? old]) async {
   final name=TextEditingController(text:old??''),price=TextEditingController(text:old==null?'':posMenu[old]!.toStringAsFixed(0));
   String category=old==null?posMenuCategories.first:posMenuCategoryByItem[old]??posMenuCategories.first;
+  final prep=TextEditingController(text:old==null?'10':(posMenuPrepMinutes[old]??10).toString());
   await showDialog<void>(context:context,builder:(d)=>StatefulBuilder(builder:(d,setD)=>AlertDialog(title:Text(old==null?'Add Menu Item':'Edit Menu Item'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
    TextField(controller:name,decoration:const InputDecoration(labelText:'Item name')),
    TextField(controller:price,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Price')),
+   TextField(controller:prep,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Preparation time (minutes)',helperText:'Kitchen ko item tayyar karne mein kitne minute lagte hain?')),
    const SizedBox(height:8),DropdownButtonFormField<String>(initialValue:category,decoration:const InputDecoration(labelText:'Category'),items:posMenuCategories.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setD(()=>category=v??category)),
-  ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:(){final p=double.tryParse(price.text);final n=name.text.trim();if(n.isEmpty||p==null||p<0)return;setState((){if(old!=null&&old!=n)posMenu.remove(old);posMenu[n]=p;posMenuCategoryByItem[n]=category;});posSaveConfiguration();Navigator.pop(d);},child:const Text('Save'))])));
-  name.dispose();price.dispose();
+  ])),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:(){final p=double.tryParse(price.text);final minutes=int.tryParse(prep.text);final n=name.text.trim();if(n.isEmpty||p==null||p<0||minutes==null||minutes<1)return;setState((){if(old!=null&&old!=n){posMenu.remove(old);posMenuPrepMinutes.remove(old);posMenuCategoryByItem.remove(old);}posMenu[n]=p;posMenuPrepMinutes[n]=minutes;posMenuCategoryByItem[n]=category;});posSaveConfiguration();Navigator.pop(d);},child:const Text('Save'))])));
+  name.dispose();price.dispose();prep.dispose();
  }
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Menu & Categories')),floatingActionButton:FloatingActionButton.extended(onPressed:()=>_item(),backgroundColor:posRed,icon:const Icon(Icons.add),label:const Text('Add Item')),body:ListView(padding:const EdgeInsets.all(12),children:[
   Card(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[const Expanded(child:Text('MENU CATEGORIES',style:TextStyle(fontWeight:FontWeight.w900))),IconButton(onPressed:()=>_category(),icon:const Icon(Icons.create_new_folder_outlined,color:posRed),tooltip:'Add category')]))),
   ...posMenuCategories.map((cat)=>Card(clipBehavior:Clip.antiAlias,child:ExpansionTile(key:ValueKey(cat),leading:const Icon(Icons.folder_open,color:posRed),title:Text(cat,style:const TextStyle(fontWeight:FontWeight.w900)),subtitle:Text('${posMenuCategoryByItem.values.where((v)=>v==cat).length} items'),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='rename')_category(cat);if(v=='delete'&&posMenuCategories.length>1)setState((){posMenuCategories.remove(cat);for(final k in posMenuCategoryByItem.keys.toList()){if(posMenuCategoryByItem[k]==cat)posMenuCategoryByItem[k]='Other';}if(!posMenuCategories.contains('Other'))posMenuCategories.add('Other');});},itemBuilder:(_)=>const [PopupMenuItem(value:'rename',child:Text('Rename')),PopupMenuItem(value:'delete',child:Text('Delete category'))]),children:[
-   ...posMenu.entries.where((e)=>(posMenuCategoryByItem[e.key]??'Other')==cat).map((e)=>ListTile(title:Text(e.key),subtitle:Text('PKR ${e.value.toStringAsFixed(0)}'),trailing:Wrap(children:[IconButton(onPressed:()=>_item(e.key),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>setState((){posMenu.remove(e.key);posMenuCategoryByItem.remove(e.key);}),icon:const Icon(Icons.delete_outline))]))),
+   ...posMenu.entries.where((e)=>(posMenuCategoryByItem[e.key]??'Other')==cat).map((e)=>ListTile(title:Text(e.key),subtitle:Text('PKR ${e.value.toStringAsFixed(0)} • ${posMenuPrepMinutes[e.key]??10} min prep'),trailing:Wrap(children:[IconButton(onPressed:()=>_item(e.key),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>setState((){posMenu.remove(e.key);posMenuPrepMinutes.remove(e.key);posMenuCategoryByItem.remove(e.key);}),icon:const Icon(Icons.delete_outline))]))),
    Padding(padding:const EdgeInsets.all(10),child:TextButton.icon(onPressed:()=>_item(),icon:const Icon(Icons.add),label:Text('Add item in $cat'))),
   ]))),
  ]));
