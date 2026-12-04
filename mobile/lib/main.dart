@@ -401,10 +401,10 @@ class _HomeState extends State<Home> {
     dashboardTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {});
-        final hasCritical = activeBranchOrders.any((o) => !o.completed && o.minutesLate >= 5);
+        final hasCritical = activeBranchOrders.any((o) => o.kotSent && !o.completed && !o.cancelled && o.minutesLate >= 5);
         if (hasCritical && (alertBeepTimer == null || !alertBeepTimer!.isActive)) {
           alertBeepTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-            if (mounted && activeBranchOrders.any((o) => !o.completed && o.minutesLate >= 5)) {
+            if (mounted && activeBranchOrders.any((o) => o.kotSent && !o.completed && !o.cancelled && o.minutesLate >= 5)) {
               SystemSound.play(SystemSoundType.alert);
             } else { alertBeepTimer?.cancel(); alertBeepTimer = null; }
           });
