@@ -860,6 +860,7 @@ class _HallsPageState extends State<HallsPage> {
         if (posDefaultHallByBranch[posActiveBranch] == old) posDefaultHallByBranch[posActiveBranch] = n;
       });
       await FloorCashierAccounts.renameFloor(old, n);
+      await posSaveConfiguration();
     }
   }
   Future<void> _deleteHall(String hall) async {
@@ -871,10 +872,11 @@ class _HallsPageState extends State<HallsPage> {
       if (posDefaultHallByBranch[posActiveBranch] == hall) posDefaultHallByBranch[posActiveBranch] = posHalls.first;
     });
     await FloorCashierAccounts.remove(hall);
+    await posSaveConfiguration();
   }
   Future<void> _addTable(String hall) async {
     final n = await _nameDialog('Add Table');
-    if (n != null && n.isNotEmpty && !(posTables[hall] ?? []).contains(n)) setState(() => posTables[hall]!.add(n));
+    if (n != null && n.isNotEmpty && !(posTables[hall] ?? []).contains(n)) { setState(() => posTables[hall]!.add(n)); await posSaveConfiguration(); }
   }
   Future<void> _adjustTableCount(String hall) async {
     final c = TextEditingController(text: '${posTables[hall]?.length ?? 0}');
@@ -882,12 +884,13 @@ class _HallsPageState extends State<HallsPage> {
     c.dispose();
     if (count == null || count < 0 || count > 500) return;
     setState(() { final list = posTables[hall]!; while (list.length > count) { list.removeLast(); } while (list.length < count) { var n = list.length + 1; var label = 'Table $n'; while (list.contains(label)) { n++; label = 'Table $n'; } list.add(label); } });
+    await posSaveConfiguration();
   }
   Future<void> _renameTable(String hall, String old) async {
     final n = await _nameDialog('Rename Table', old);
-    if (n != null && n.isNotEmpty && !(posTables[hall] ?? []).contains(n)) setState(() {
+    if (n != null && n.isNotEmpty && !(posTables[hall] ?? []).contains(n)) { setState(() {
       final i = posTables[hall]!.indexOf(old); posTables[hall]![i] = n;
-    });
+    }); await posSaveConfiguration(); }
   }
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Halls & Tables')),
@@ -903,7 +906,7 @@ class _HallsPageState extends State<HallsPage> {
             dense: true, leading: const Icon(Icons.table_restaurant), title: Text(t),
             trailing: Wrap(children: [
               IconButton(onPressed: () => _renameTable(h, t), icon: const Icon(Icons.edit_outlined)),
-              IconButton(onPressed: () => setState(() => posTables[h]!.remove(t)), icon: const Icon(Icons.delete_outline)),
+              IconButton(onPressed: () { setState(() => posTables[h]!.remove(t)); posSaveConfiguration(); }, icon: const Icon(Icons.delete_outline)),
             ]),
           ))),
           Padding(padding: const EdgeInsets.all(12), child: Wrap(spacing: 8, runSpacing: 8, children: [
