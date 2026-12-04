@@ -1255,29 +1255,64 @@ class BillPage extends StatelessWidget {
 class CompleteOrdersPage extends StatelessWidget {
   const CompleteOrdersPage({super.key, required this.orders});
   final List<Order> orders;
-  @override Widget build(BuildContext context) {
-    final recent = [...orders]..sort((a,b) => (b.completedAt ?? b.createdAt).compareTo(a.completedAt ?? a.createdAt));
-    final visible = recent.take(50).toList();
+
+  @override
+  Widget build(BuildContext context) {
+    // One completed table visit is displayed as one combined bill, not one row per order.
+    final batches = <String, List<Order>>{};
+    for (final order in orders.where((o) => o.completed && !o.cancelled)) {
+      final stamp = order.completedAt?.microsecondsSinceEpoch ?? order.createdAt.microsecondsSinceEpoch;
+      final key = order.type == 'Dine-in' && order.table.trim().isNotEmpty && order.table != '—'
+          ? '${order.branch}| ${order.hall}| ${order.table}|$stamp'
+          : '${order.branch}|single|${order.no}';
+      batches.putIfAbsent(key, () => <Order>[]).add(order);
+    }
+    final groups = batches.values.toList()
+      ..sort((a, b) => (b.first.completedAt ?? b.first.createdAt)
+          .compareTo(a.first.completedAt ?? a.first.createdAt));
+    final visible = groups.take(50).toList();
+
     return Scaffold(
       appBar: AppBar(title: const Text('Recently Completed Orders')),
-      body: visible.isEmpty ? const Center(child: Text('Abhi koi completed order nahi hai')) : ListView.builder(
-        padding: const EdgeInsets.all(12), itemCount: visible.length,
-        itemBuilder: (context, i) {
-          final o = visible[i];
-          return Card(child: ListTile(
-            leading: const CircleAvatar(backgroundColor: Color(0xFFE8F5E9), child: Icon(Icons.check, color: Colors.green)),
-            title: Text('Order #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
-            subtitle: Text('${o.hall} / ${o.table} • ${o.served} • Completed: ${(o.completedAt ?? o.createdAt).toLocal()}'),
-            trailing: Text('${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
-            onTap: () {
-              final related = orders.where((other) => other.no != o.no &&
-                other.completed && !other.cancelled && other.completedAt == o.completedAt &&
-                other.branch == o.branch && other.hall == o.hall && other.table == o.table).toList();
-              Navigator.push(context, MaterialPageRoute(builder: (_) => BillPage(o, relatedOrders: related)));
-            },
-          ));
-        },
-      ),
+      body: visible.isEmpty
+          ? const Center(child: Text('Abhi koi completed order nahi hai'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: visible.length,
+              itemBuilder: (context, i) {
+                final batch = visible[i]
+                  ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+                final first = batch.first;
+                final isCombined = batch.length > 1;
+                final total = batch.fold<double>(0, (sum, order) => sum + order.total);
+                final orderNos = batch.map((order) => '#${order.no}').join(', ');
+                return Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: Color(0xFFE8F5E9),
+                      child: Icon(Icons.check, color: Colors.green),
+                    ),
+                    title: Text(
+                      isCombined ? 'Combined Bill • Table ${first.table}' : 'Order #${first.no} • ${first.type}',
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                    subtitle: Text(
+                      '${first.hall} / ${first.table} • ${isCombined ? 'Orders: $orderNos • ' : ''}${first.served} • Completed: ${(first.completedAt ?? first.createdAt).toLocal()}',
+                    ),
+                    trailing: Text(
+                      '${first.currency} ${total.toStringAsFixed(0)}',
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => BillPage(first, relatedOrders: batch.skip(1).toList()),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }
@@ -1324,17 +1359,33 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
             tabs.animateTo(1);
           }, icon: const Icon(Icons.soup_kitchen), label: const Text('Send to Kitchen'))
         else
-          FilledButton(onPressed: () async {
-            final group = widget.orders.where((candidate) =>
-              candidate.branch == o.branch && candidate.type == o.type &&
-              (o.type != 'Dine-in' || (candidate.hall == o.hall && candidate.table == o.table)) &&
-              !candidate.completed && !candidate.cancelled).toList()
-              ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-            final billOrders = group.isEmpty ? <Order>[o] : group;
-            final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) =>
-              BillPage(billOrders.first, relatedOrders: billOrders.skip(1).toList())));
-            if (ok == true) widget.onComplete(billOrders);
-          }, child: const Text('Complete Table & Combined Bill')),
+          Expanded(
+            child: SizedBox(
+              height: 48,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () async {
+                  final group = widget.orders.where((candidate) =>
+                    candidate.branch == o.branch && !candidate.completed && !candidate.cancelled &&
+                    (o.type != 'Dine-in'
+                      ? candidate.no == o.no
+                      : candidate.type == 'Dine-in' && candidate.hall == o.hall && candidate.table == o.table)).toList()
+                    ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+                  final billOrders = group.isEmpty ? <Order>[o] : group;
+                  final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) =>
+                    BillPage(billOrders.first, relatedOrders: billOrders.skip(1).toList())));
+                  if (ok == true) widget.onComplete(billOrders);
+                },
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Complete Table & Combined Bill', maxLines: 1, textAlign: TextAlign.center),
+                ),
+              ),
+            ),
+          ),
         PopupMenuButton<String>(
           onSelected: (v) { if (v == 'cancel') widget.onCancel(o); },
           itemBuilder: (_) => const [PopupMenuItem(value: 'cancel', child: Text('Cancel Order'))],
