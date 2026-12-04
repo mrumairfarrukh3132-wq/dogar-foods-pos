@@ -2048,6 +2048,71 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     if (!mounted) return;
     setState(() { folderPath = summary['folder'] as String? ?? ''; backups = items; });
   }
+  String _csvCell(Object? value) => '"${(value ?? '').toString().replaceAll('"', '""')}"';
+
+  Future<void> _createLocalBackup() async {
+    setState(() => busy = true);
+    try {
+      await PosOfflineStore.createAutomaticBackup({
+        ...await PosOfflineStore.loadConfiguration(),
+        'orders': widget.orders.map((o) => o.toJson()).toList(),
+      });
+      await _refreshBackups();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Local backup create aur verify ho gaya.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Local backup fail: $e')));
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+
+  Future<void> _exportOrdersCsv() async {
+    final rows = <String>[
+      ['Date/Time','Order No','Branch','Hall/Floor','Table','Order Taker','Type','Subtotal','Discount','Discount Reason','Total','Status'].map(_csvCell).join(','),
+      ...widget.orders.map((o) => [
+        o.createdAt.toIso8601String(), o.no, o.branch, o.hall, o.table, o.served,
+        o.type, o.subtotal, o.discount, o.discountReason, o.total,
+        o.cancelled ? 'Cancelled' : (o.completed ? 'Completed' : 'Open'),
+      ].map(_csvCell).join(',')),
+    ];
+    final saved = await PosOfflineStore.exportCsv('dogar-pos-orders-report.csv', rows.join('\n'));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved ? 'Orders report export ho gayi.' : 'Export cancel kar di gayi.')));
+  }
+
+  Future<void> _exportItemsCsv() async {
+    final rows = <String>[
+      ['Order No','Date/Time','Branch','Hall/Floor','Table','Order Taker','Item','Quantity','Unit Price','Line Total'].map(_csvCell).join(','),
+    ];
+    for (final order in widget.orders.where((o) => !o.cancelled)) {
+      for (final item in order.items.entries) {
+        final price = posMenu[item.key] ?? 0;
+        rows.add([
+          order.no, order.createdAt.toIso8601String(), order.branch, order.hall,
+          order.table, order.served, item.key, item.value, price, price * item.value,
+        ].map(_csvCell).join(','));
+      }
+    }
+    final saved = await PosOfflineStore.exportCsv('dogar-pos-item-sales-report.csv', rows.join('\n'));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved ? 'Item sales report export ho gayi.' : 'Export cancel kar di gayi.')));
+  }
+
+  Future<void> _deleteBackup(Map<String, dynamic> item) async {
+    final yes = await showDialog<bool>(context: context, builder: (d) => AlertDialog(
+      title: const Text('Backup delete karein?'),
+      content: Text('${item['name']} delete ho jayegi. Ye action wapas nahi hoga.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
+      ],
+    ));
+    if (yes != true) return;
+    try {
+      await PosOfflineStore.deleteAutomaticBackup(item['path'] as String);
+      await _refreshBackups();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup delete ho gayi.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Delete fail: $e')));
+    }
+  }
+
   Future<void> _backup() async {
     setState(() => busy = true);
     try {
@@ -2164,6 +2229,11 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     appBar: AppBar(title: const Text('Backup & Restore')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
       Card(child: ListTile(leading: const Icon(Icons.storage, color: red), title: const Text('Local offline storage'), subtitle: Text('${widget.orders.length} orders • ${backups.length} automatic backups'))),
+      Card(child: ListTile(
+        leading: const Icon(Icons.verified_outlined, color: Colors.green),
+        title: const Text('Latest successful backup'),
+        subtitle: Text(backups.isEmpty ? 'Abhi tak koi backup nahi bana' : backups.first['modified'] as String),
+      )),
       Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('DOGAR POS FOLDER', style: TextStyle(fontWeight: FontWeight.w900)),
         const SizedBox(height: 6), SelectableText(folderPath, style: const TextStyle(fontSize: 12)),
@@ -2175,10 +2245,19 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         leading: const Icon(Icons.backup_outlined, color: red),
         title: Text(item['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text('${item['modified']} • ${((item['size'] as int) / 1024).toStringAsFixed(1)} KB'),
-        trailing: IconButton(tooltip: 'Restore this backup', icon: const Icon(Icons.restore), onPressed: busy ? null : () => _restore(item['path'] as String)),
+        trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(tooltip: 'Restore this backup', icon: const Icon(Icons.restore), onPressed: busy ? null : () => _restore(item['path'] as String)),
+          IconButton(tooltip: 'Delete this backup', icon: const Icon(Icons.delete_outline), onPressed: busy ? null : () => _deleteBackup(item)),
+        ]),
       ))),
       const SizedBox(height: 12),
-      FilledButton.icon(onPressed: busy ? null : _backup, icon: const Icon(Icons.backup), label: const Text('Export Backup JSON')),
+      FilledButton.icon(onPressed: busy ? null : _createLocalBackup, icon: const Icon(Icons.save), label: const Text('Create Local Backup Now')),
+      const SizedBox(height: 8),
+      FilledButton.tonalIcon(onPressed: busy ? null : _backup, icon: const Icon(Icons.file_download_outlined), label: const Text('Export Backup JSON')),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(onPressed: busy ? null : _exportOrdersCsv, icon: const Icon(Icons.table_view), label: const Text('Export Orders / Sales CSV')),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(onPressed: busy ? null : _exportItemsCsv, icon: const Icon(Icons.inventory_2_outlined), label: const Text('Export Item Sales CSV')),
       const SizedBox(height: 10),
       OutlinedButton.icon(onPressed: busy ? null : () => _restore(), icon: const Icon(Icons.folder_open), label: const Text('Import Backup from Phone')),
       TextButton.icon(onPressed: busy ? null : _refreshBackups, icon: const Icon(Icons.refresh), label: const Text('Refresh Backup List')),
