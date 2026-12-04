@@ -59,6 +59,8 @@ Future<void> posSaveConfiguration() async {
     'menuCategoryByItem': posMenuCategoryByItem,
     'printerMode': posPrinterMode, 'billPrinter': posBillPrinter,
     'kotPrinter': posKotPrinter, 'printerConnection': posPrinterConnection,
+    'staffProfiles': posStaffProfiles, 'openingCash': posOpeningCash,
+    'cashExpenses': posCashExpenses,
   });
 }
 
