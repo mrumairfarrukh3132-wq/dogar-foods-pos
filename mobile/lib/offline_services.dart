@@ -84,12 +84,14 @@ class PosOfflineStore {
       },
     );
 
-    Database db;
+    Database? candidate;
     try {
-      db = await createFreshDatabase();
-      await _migrateLegacyJson(db, root);
-      return db;
+      candidate = await createFreshDatabase();
+      await _migrateLegacyJson(candidate, root);
+      return candidate;
     } catch (error) {
+      // Close any partially opened handle before preserving the damaged database.
+      try { await candidate?.close(); } catch (_) {}
       // Keep a copy of a damaged DB before attempting recovery. Never overwrite backups.
       final damaged = File(path);
       if (!await damaged.exists()) rethrow;
@@ -104,7 +106,7 @@ class PosOfflineStore {
       } catch (_) {
         rethrow;
       }
-      db = await createFreshDatabase();
+      final db = await createFreshDatabase();
       final recovered = await _restoreLatestValidBackupInto(db, root);
       if (recovered) {
         await db.insert('app_meta', {
