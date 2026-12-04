@@ -18,7 +18,7 @@ List<String> get halls => posHalls;
 Map<String, List<String>> get floorOrderTakers => posOrderTakers;
 final Map<String, double> menu = posMenu;
 
-// Cash control prototype data; persistent cloud storage is not connected yet.
+// Cash and order data are persisted locally in the SQLite database.
 
 
 class Order {
@@ -1409,7 +1409,7 @@ class PosHowToUsePage extends StatelessWidget {
       'Restaurant settings, menu, staff, orders aur reports ka data isi device par locally save hota hai. Normal POS operation ke liye internet login ki zaroorat nahi.',
       'App ko offline chalane ke liye Wi-Fi ya mobile data on karna zaroori nahi. Phone ki storage space aur app permissions ka khayal rakhein.',
       'Thermal printer ke liye print preview aur actual printer connection alag cheezein hain. Printer driver/connectivity verify kiye baghair print ko successful na samjhein.',
-      'Agar data ya login ka masla ho to bar bar app data clear/uninstall na karein. Pehle backup aur Owner se rabta karein.'
+      'Agar data ka masla ho to app data clear/uninstall na karein. Pehle Backup & Restore mein latest verified backup check karein.'
     ]},
     {'icon': Icons.checklist, 'title': '15. Pehli dafa Owner Setup — Mukammal Tarteeb', 'steps': [
       'Sab se pehle Restaurant Settings mein restaurant ka naam, bill display text, address, phone aur currency verify karein.',
@@ -1421,7 +1421,7 @@ class PosHowToUsePage extends StatelessWidget {
       'Setup ke baad backup export karein aur file ko phone se alag safe jagah par copy karein.'
     ]},
     {'icon': Icons.wb_sunny_outlined, 'title': '16. Rozana Shift Shuru Karne ka Tareeqa', 'steps': [
-      'Phone/device par internet check karein aur authorized account se sign in karein.',
+      'App data load na ho to phone storage check karein, app dobara kholein aur Backup & Restore mein latest backup verify karein.',
       'Restaurant Settings aur active branch ka naam verify karein. Cashier apna assigned floor confirm kare.',
       'Halls, tables aur order taker assignments check karein. Agar kisi table ka assignment ghalat ho to Owner se durust karwayein.',
       'Menu ke prices aur unavailable items staff ko bata dein. Kitchen preparation time ko realistic rakhein.',
