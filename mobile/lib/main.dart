@@ -381,7 +381,7 @@ class Home extends StatefulWidget {
   @override State<Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<Home> {
+class _HomeState extends State<Home> with WidgetsBindingObserver {
   final orders = <Order>[];
   Timer? syncTimer;
   Timer? dashboardTimer;
@@ -394,10 +394,9 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _restoreLocalOrders();
-    syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      PosOfflineStore.syncPending();
-    });
+    syncTimer = Timer.periodic(const Duration(seconds: 5), (_) { _saveEverything(); });
     dashboardTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {});
@@ -415,7 +414,15 @@ class _HomeState extends State<Home> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      _saveEverything();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     syncTimer?.cancel();
     dashboardTimer?.cancel();
     alertBeepTimer?.cancel();
@@ -470,6 +477,12 @@ class _HomeState extends State<Home> {
       posMenuCategories
         ..clear()
         ..addAll(List<String>.from(config['menuCategories'] as List? ?? posMenuCategories));
+      final prepData = config['menuPrepMinutes'] as Map? ?? {};
+      posMenuPrepMinutes..clear()..addAll(prepData.map((k,v) => MapEntry(k.toString(), (v as num).toInt())));
+      final staffData = config['staffProfiles'] as Map? ?? {};
+      if (staffData.isNotEmpty) { posStaffProfiles..clear()..addAll(staffData.map((k,v) => MapEntry(k.toString(), Map<String,dynamic>.from(v as Map)))); }
+      posOpeningCash = (config['openingCash'] as num? ?? posOpeningCash).toDouble();
+      posCashExpenses..clear()..addAll((config['cashExpenses'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)));
       final catData = config['menuCategoryByItem'] as Map? ?? {};
       posMenuCategoryByItem
         ..clear()
@@ -538,11 +551,20 @@ class _HomeState extends State<Home> {
     await PosOfflineStore.saveOrders(orders.map((o) => o.toJson()).toList());
   }
 
+  Future<void> _saveEverything() async {
+    try {
+      await _persistLocalOrders();
+      await posSaveConfiguration();
+    } catch (error) {
+      debugPrint('POS auto-save failed: $error');
+    }
+  }
+
   void open(Widget page) async { await Navigator.push(context, MaterialPageRoute(builder: (_) => page)); if (mounted) setState(() {}); }
-  void newOrder() => open(NewOrder(no: next, currency: currency, activeOrders: activeBranchOrders, onSave: (o) {
+  void newOrder() => open(NewOrder(no: next, currency: currency, activeOrders: activeBranchOrders, onSave: (o) async {
     // Every visit/order gets its own number and its own KOT, even when the table is already occupied.
     setState(() { orders.insert(0, o); next++; });
-    _persistLocalOrders();
+    await _persistLocalOrders();
     return o;
   }));
 
@@ -925,7 +947,7 @@ class NewOrder extends StatefulWidget {
   final int no;
   final String currency;
   final List<Order> activeOrders;
-  final Order? Function(Order) onSave;
+  final Future<Order?> Function(Order) onSave;
   @override State<NewOrder> createState() => _NewOrderState();
 }
 
@@ -1102,12 +1124,12 @@ class _NewOrderState extends State<NewOrder> {
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
       child: SizedBox(height: 56, child: FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
-        onPressed: cart.isEmpty || served.trim().isEmpty || (type == 'Dine-in' && table.trim().isEmpty) || ((double.tryParse(discount.text) ?? 0) > 0 && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
+        onPressed: cart.isEmpty || served.trim().isEmpty || (type == 'Dine-in' && table.trim().isEmpty) || ((double.tryParse(discount.text) ?? 0) > 0 && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () async {
           final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal).toDouble();
           final estimatedMinutes = cart.keys.map((item) => posMenuPrepMinutes[item] ?? 10).fold<int>(0, (a,b) => a > b ? a : b);
           final order = Order(widget.no, type, posActiveBranch, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
             served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency, expectedMinutes: estimatedMinutes);
-          final savedOrder = widget.onSave(order);
+          final savedOrder = await widget.onSave(order);
           if (savedOrder == null) return;
           Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: savedOrder)));
         },
