@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'offline_services.dart';
 const posRed=Color(0xFFC62828);
 
 // Cashier-specific hall defaults (local prototype; persistence/auth will be connected later).
@@ -41,6 +42,22 @@ String get posDefaultHall {
  final current=posDefaultHallByBranch[posActiveBranch];
  return current!=null && posHalls.contains(current) ? current : (posHalls.isNotEmpty?posHalls.first:'');
 }
+
+Future<void> posSaveConfiguration() async {
+  await PosOfflineStore.saveConfiguration({
+    'restaurantName': posRestaurantName, 'restaurantAddress': posRestaurantAddress,
+    'restaurantPhone': posRestaurantPhone, 'currency': posCurrency,
+    'branches': posBranches, 'activeBranch': posActiveBranch,
+    'hallsByBranch': posHallsByBranch, 'tablesByBranch': posTablesByBranch,
+    'orderTakersByBranch': posOrderTakersByBranch,
+    'defaultHallByBranch': posDefaultHallByBranch,
+    'menu': posMenu, 'menuCategories': posMenuCategories,
+    'menuCategoryByItem': posMenuCategoryByItem,
+    'printerMode': posPrinterMode, 'billPrinter': posBillPrinter,
+    'kotPrinter': posKotPrinter, 'printerConnection': posPrinterConnection,
+  });
+}
+
 final List<String> posMenuCategories=['Sajji','Karahi','BBQ','Naan / Roti','Beverages','Sweet Dishes','Rice','Sides','Other'];
 final Map<String,double> posMenu={
  'Chicken Sajji':1250,'Half Sajji':700,'Chicken Karahi':1800,'Mutton Karahi':3200,
@@ -135,7 +152,7 @@ class _PrinterRoutingPageState extends State<PrinterRoutingPage> {
   final bill=TextEditingController(text:posBillPrinter);
   final kot=TextEditingController(text:posKotPrinter);
   @override void dispose(){bill.dispose();kot.dispose();super.dispose();}
-  void _save(){posPrinterMode=posPrinterMode;posBillPrinter=bill.text.trim().isEmpty?'Receipt Printer':bill.text.trim();posKotPrinter=kot.text.trim().isEmpty?'Kitchen Printer':kot.text.trim();ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Printer routing preferences saved on this device.')));}
+  void _save(){posPrinterMode=posPrinterMode;posBillPrinter=bill.text.trim().isEmpty?'Receipt Printer':bill.text.trim();posKotPrinter=kot.text.trim().isEmpty?'Kitchen Printer':kot.text.trim();posSaveConfiguration();ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Printer routing preferences saved on this device.')));}
   @override Widget build(BuildContext c)=>Scaffold(
     appBar:AppBar(title:const Text('Bill & KOT Printer Routing')),
     body:ListView(padding:const EdgeInsets.all(16),children:[
@@ -179,8 +196,8 @@ class _PosSettingsPageState extends State<PosSettingsPage>{
 
 class BranchManagementPage extends StatefulWidget{const BranchManagementPage({super.key});@override State<BranchManagementPage> createState()=>_BranchManagementPageState();}
 class _BranchManagementPageState extends State<BranchManagementPage>{
- Future<void> _edit([String? old]) async {final c=TextEditingController(text:old??'');final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(old==null?'Add Branch':'Rename Branch'),content:TextField(controller:c,decoration:const InputDecoration(labelText:'Branch name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();if(v!=null&&v.isNotEmpty&&!posBranches.contains(v))setState((){if(old==null){posBranches.add(v);posHallsByBranch[v]=['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating'];posTablesByBranch[v]={for(final h in posHallsByBranch[v]!) h:List.generate(30,(i)=>'Table ${i+1}')};posOrderTakersByBranch[v]={for(final h in posHallsByBranch[v]!) h:<String>[]};posDefaultHallByBranch[v]='Ground Floor';}else{final i=posBranches.indexOf(old);if(i>=0){posBranches[i]=v;posHallsByBranch[v]=posHallsByBranch.remove(old)??<String>[];posTablesByBranch[v]=posTablesByBranch.remove(old)??<String,List<String>>{};posOrderTakersByBranch[v]=posOrderTakersByBranch.remove(old)??<String,List<String>>{};posDefaultHallByBranch[v]=posDefaultHallByBranch.remove(old)??'';if(posActiveBranch==old)posActiveBranch=v;}}});}
- void _remove(String b){if(posBranches.length<2)return;setState((){posBranches.remove(b);posHallsByBranch.remove(b);posTablesByBranch.remove(b);posOrderTakersByBranch.remove(b);posDefaultHallByBranch.remove(b);if(posActiveBranch==b)posActiveBranch=posBranches.first;});}
+ Future<void> _edit([String? old]) async {final c=TextEditingController(text:old??'');final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(old==null?'Add Branch':'Rename Branch'),content:TextField(controller:c,decoration:const InputDecoration(labelText:'Branch name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();if(v!=null&&v.isNotEmpty&&!posBranches.contains(v)){setState((){if(old==null){posBranches.add(v);posHallsByBranch[v]=['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating'];posTablesByBranch[v]={for(final h in posHallsByBranch[v]!) h:List.generate(30,(i)=>'Table ${i+1}')};posOrderTakersByBranch[v]={for(final h in posHallsByBranch[v]!) h:<String>[]};posDefaultHallByBranch[v]='Ground Floor';}else{final i=posBranches.indexOf(old);if(i>=0){posBranches[i]=v;posHallsByBranch[v]=posHallsByBranch.remove(old)??<String>[];posTablesByBranch[v]=posTablesByBranch.remove(old)??<String,List<String>>{};posOrderTakersByBranch[v]=posOrderTakersByBranch.remove(old)??<String,List<String>>{};posDefaultHallByBranch[v]=posDefaultHallByBranch.remove(old)??'';if(posActiveBranch==old)posActiveBranch=v;}}});posSaveConfiguration();}}
+ void _remove(String b){if(posBranches.length<2)return;setState((){posBranches.remove(b);posHallsByBranch.remove(b);posTablesByBranch.remove(b);posOrderTakersByBranch.remove(b);posDefaultHallByBranch.remove(b);if(posActiveBranch==b)posActiveBranch=posBranches.first;});posSaveConfiguration();}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Branches')),floatingActionButton:FloatingActionButton(onPressed:()=>_edit(),backgroundColor:posRed,child:const Icon(Icons.add)),body:ListView(children:posBranches.map((b)=>ListTile(leading:Icon(Icons.store,color:b==posActiveBranch?Colors.green:posRed),title:Text(b),subtitle:Text(b==posActiveBranch?'Active branch':'Tap to make active'),onTap:()=>setState(()=>posActiveBranch=b),trailing:Wrap(children:[IconButton(onPressed:()=>_edit(b),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>_remove(b),icon:const Icon(Icons.delete_outline))]))).toList()));
 }
 
