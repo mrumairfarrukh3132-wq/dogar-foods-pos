@@ -547,16 +547,32 @@ class _HomeState extends State<Home> {
         backgroundColor: red, foregroundColor: Colors.white, onPressed: newOrder,
         icon: const Icon(Icons.add), label: const Text('New Order', style: TextStyle(fontWeight: FontWeight.bold)),
       ) : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (v) => setState(() => tab = v),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
-          NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen), label: 'Kitchen'),
-          NavigationDestination(icon: Icon(Icons.checklist_rtl), selectedIcon: Icon(Icons.checklist), label: 'Complete'),
-          NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics), label: 'Reports'),
-        ],
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          indicatorColor: const Color(0xFFFFE1E1),
+          labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) =>
+            TextStyle(
+              color: states.contains(WidgetState.selected) ? red : Colors.black54,
+              fontWeight: states.contains(WidgetState.selected) ? FontWeight.w900 : FontWeight.w600,
+            )),
+          iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>((states) =>
+            IconThemeData(
+              color: states.contains(WidgetState.selected) ? red : Colors.black54,
+              size: 23,
+            )),
+        ),
+        child: NavigationBar(
+          backgroundColor: Colors.white,
+          selectedIndex: tab,
+          onDestinationSelected: (v) => setState(() => tab = v),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home, color: red), label: 'Home'),
+            NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long, color: red), label: 'Orders'),
+            NavigationDestination(icon: Icon(Icons.soup_kitchen_outlined), selectedIcon: Icon(Icons.soup_kitchen, color: red), label: 'Kitchen'),
+            NavigationDestination(icon: Icon(Icons.checklist_rtl), selectedIcon: Icon(Icons.checklist, color: red), label: 'Complete'),
+            NavigationDestination(icon: Icon(Icons.analytics_outlined), selectedIcon: Icon(Icons.analytics, color: red), label: 'Reports'),
+          ],
+        ),
       ),
     );
   }
