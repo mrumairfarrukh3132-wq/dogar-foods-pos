@@ -46,7 +46,7 @@ class PosOfflineStore {
 
   static Future<bool> get cloudSyncEnabled async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_cloudEnabledKey) ?? false;
+    return prefs.getBool(_cloudEnabledKey) ?? true;
   }
 
   static Future<void> setCloudSyncEnabled(bool enabled) async {
@@ -57,7 +57,7 @@ class PosOfflineStore {
 
   static Future<int> syncPending() async {
     final prefs = await SharedPreferences.getInstance();
-    if (!(prefs.getBool(_cloudEnabledKey) ?? false)) return 0;
+    if (!(prefs.getBool(_cloudEnabledKey) ?? true)) return 0;
     if (Firebase.apps.isEmpty) return 0;
 
     // The existing source currently points at the Committee Plus Firebase
