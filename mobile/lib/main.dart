@@ -728,12 +728,12 @@ class _HomeState extends State<Home> {
   Widget _liveTablesSection() {
     final activeOrders = activeBranchOrders.where((o) => !o.completed).toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    final bookedTables = <String, Order>{};
+    final bookedTables = <String, List<Order>>{};
     final otherKitchenOrders = <Order>[];
     for (final order in activeOrders) {
       if (order.type == 'Dine-in' && order.table.trim().isNotEmpty && order.table != '—') {
         final key = '${order.hall}::${order.table}';
-        bookedTables.putIfAbsent(key, () => order);
+        bookedTables.putIfAbsent(key, () => <Order>[]).add(order);
       } else {
         otherKitchenOrders.add(order);
       }
@@ -829,7 +829,7 @@ class _HomeState extends State<Home> {
             GridView.count(
               shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
               crossAxisCount: 2, childAspectRatio: 1.28, mainAxisSpacing: 9, crossAxisSpacing: 9,
-              children: bookedTables.values.map((o) => orderCard(o, tableCard: true)).toList(),
+              children: bookedTables.values.expand((group) => group.map((o) => orderCard(o, tableCard: true))).toList(),
             ),
           ],
           if (otherKitchenOrders.isNotEmpty) ...[
@@ -1707,6 +1707,8 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         'restaurantName': posRestaurantName,
         'restaurantAddress': posRestaurantAddress,
         'restaurantPhone': posRestaurantPhone,
+        'restaurantLogoBase64': posRestaurantLogoBase64,
+        'orderTakerTablesByBranch': posOrderTakerTablesByBranch,
         'currency': posCurrency,
       });
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved ? 'Backup file save ho gayi.' : 'Backup save cancel kar di gayi.')));
@@ -1748,6 +1750,11 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       posRestaurantName = data['restaurantName'] as String? ?? posRestaurantName;
       posRestaurantAddress = data['restaurantAddress'] as String? ?? posRestaurantAddress;
       posRestaurantPhone = data['restaurantPhone'] as String? ?? posRestaurantPhone;
+      posRestaurantLogoBase64 = data['restaurantLogoBase64'] as String? ?? posRestaurantLogoBase64;
+      final assignedTablesData = data['orderTakerTablesByBranch'] as Map? ?? {};
+      if (assignedTablesData.isNotEmpty) {
+        posOrderTakerTablesByBranch..clear()..addAll(assignedTablesData.map((branch, hallsData) => MapEntry(branch.toString(), (hallsData as Map).map((hall, takers) => MapEntry(hall.toString(), (takers as Map).map((taker, tables) => MapEntry(taker.toString(), List<String>.from(tables as List))))))));
+      }
       posCurrency = data['currency'] as String? ?? posCurrency;
       await posSaveConfiguration();
       final rows = (data['orders'] as List? ?? []).map((e) => Map<String,dynamic>.from(e as Map)).toList();
