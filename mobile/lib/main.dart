@@ -702,7 +702,7 @@ class _HomeState extends State<Home> {
     _liveTablesSection(),
     const SizedBox(height: 14),
     Row(children: [
-      Expanded(child: _stat('BRANCH ORDERS', '${activeBranchOrders.length}', Icons.receipt_long)),
+      Expanded(child: _stat('RUNNING ORDERS', '${activeBranchOrders.where((o) => !o.completed && !o.cancelled).length}', Icons.receipt_long)),
       const SizedBox(width: 10),
       Expanded(child: _stat('TOTAL SALES', '$currency ${sales.toStringAsFixed(0)}', Icons.payments)),
     ]),
@@ -1076,7 +1076,7 @@ class OrdersPage extends StatelessWidget {
   final List<Order> orders;
   final ValueChanged<Order> onCancel;
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('All Orders')),
+    appBar: AppBar(title: const Text('Running Orders & History')),
     body: orders.isEmpty ? const Center(child: Text('No orders yet')) : ListView.builder(
       padding: const EdgeInsets.all(12), itemCount: orders.length,
       itemBuilder: (context, i) { final o = orders[i]; return Card(child: ListTile(
@@ -1212,7 +1212,12 @@ class CompleteOrdersPage extends StatelessWidget {
             title: Text('Order #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
             subtitle: Text('${o.hall} / ${o.table} • ${o.served} • Completed: ${(o.completedAt ?? o.createdAt).toLocal()}'),
             trailing: Text('${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BillPage(o))),
+            onTap: () {
+              final related = orders.where((other) => other.no != o.no &&
+                other.completed && !other.cancelled && other.completedAt == o.completedAt &&
+                other.branch == o.branch && other.hall == o.hall && other.table == o.table).toList();
+              Navigator.push(context, MaterialPageRoute(builder: (_) => BillPage(o, relatedOrders: related)));
+            },
           ));
         },
       ),
