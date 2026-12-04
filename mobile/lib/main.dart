@@ -370,7 +370,7 @@ class _HomeState extends State<Home> {
     await PosOfflineStore.saveOrders(orders.map((o) => o.toJson()).toList());
   }
 
-  void open(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  void open(Widget page) async { await Navigator.push(context, MaterialPageRoute(builder: (_) => page)); if (mounted) setState(() {}); }
   void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
     Order? running;
     for (final current in orders) {
