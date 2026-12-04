@@ -7,7 +7,7 @@ const posRed=Color(0xFFC62828);
 double posOpeningCash = 0;
 final List<Map<String, dynamic>> posCashExpenses = [];
 
-// Cashier-specific hall defaults (local prototype; persistence/auth will be connected later).
+// Local staff directory and default hall assignments; no staff authentication is used.
 final Map<String, Map<String, dynamic>> posStaffProfiles = {
   'Owner': {
     'role': 'Owner', 'defaultHall': 'Ground Floor', 'canChangeHall': true,
