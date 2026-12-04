@@ -610,6 +610,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
           _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
         ],
+        _nav(Icons.menu_book_outlined, 'How to Use This App', () => open(const PosHowToUsePage())),
         _nav(Icons.logout, 'Sign Out', () { FirebaseAuth.instance.signOut(); }),
         _nav(Icons.settings, 'Restaurant Settings', () async {
           final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
@@ -1425,6 +1426,160 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
       ]),
     );
   }
+}
+
+class PosHowToUsePage extends StatelessWidget {
+  const PosHowToUsePage({super.key});
+
+  static const List<Map<String, dynamic>> _chapters = [
+    {'icon': Icons.play_circle_outline, 'title': '1. App ka pehla istemal', 'steps': [
+      'App kholne ke baad apne authorized staff account se sign in karein. Agar access na mile to Owner/Manager se account authorize karwayein.',
+      'Home screen par sales aur pending orders ka overview hota hai. Neeche navigation bar se Home, Orders, Kitchen aur Reports ke darmiyan ja sakte hain.',
+      'Side menu kholne ke liye top-left menu icon par tap karein. Yahan management, settings aur How to Use This App milenge.',
+      'Har kaam ke baad screen par Save/Done/Complete jaisa button aaye to usay zaroor press karein.'
+    ]},
+    {'icon': Icons.storefront, 'title': '2. Restaurant Settings aur branding', 'steps': [
+      'Side menu → Restaurant Settings kholein.',
+      'Restaurant ka naam, bill par dikhne wala display text, address, phone aur currency set karein.',
+      'Logo upload ya remove kar sakte hain. Logo aur restaurant details bills aur KOT par istemal hoti hain.',
+      'Tabdeeliyan save karein. Ghalat currency ya phone number se customer bill par ghalat maloomat aa sakti hain.'
+    ]},
+    {'icon': Icons.account_tree, 'title': '3. Branches, Floors aur Tables', 'steps': [
+      'Owner: Side menu → Branches se branch add, select, rename ya remove karein. Purane orders wali branch ki tabdeeli data safety ke liye restricted ho sakti hai.',
+      'Side menu → Halls & Tables kholein. Yahan floor/hall add ya manage karein.',
+      'Har hall ke andar tables add, rename ya remove karein. Table names unique aur staff ke liye asaan rakhein.',
+      'Order banate waqt pehle hall aur phir us hall ka table select hota hai. Branch aur hall sahi select karna zaroori hai.'
+    ]},
+    {'icon': Icons.restaurant_menu, 'title': '4. Menu, Categories aur Prices', 'steps': [
+      'Side menu → Menu & Prices kholein.',
+      'Category banayein, category ka naam likhein aur munasib icon select karein; misal: Drinks, Fast Food, BBQ/Sajji ya Desserts.',
+      'Menu item add karein aur uska naam, price aur zaroori preparation time set karein.',
+      'Item ko sahi category mein rakhein taa-ke New Order screen par staff asani se dhoond sake.',
+      'Price ya category badalne ke baad save karein. Naye orders mein updated menu istemal hoga.'
+    ]},
+    {'icon': Icons.badge_outlined, 'title': '5. Order Takers aur Table Assignment', 'steps': [
+      'Side menu → Floor Order Takers kholein aur floor/hall select karein.',
+      'Order taker ka naam likhein, phir Add Order Taker + Assign Tables dabayein.',
+      'Sirf woh tables select karein jo abhi kisi doosre order taker ko assign nahi. Pehle se assigned tables list mein disabled/Already assigned nazar aayenge.',
+      'Agar kisi order taker ki assignment edit karni ho to uske saamne table icon dabayein. Uske apne current tables edit ke liye available rahenge.',
+      'Rename ya delete karne ke baad assignment list bhi update hoti hai. Har order taker ko sirf uske assigned tables milte hain.'
+    ]},
+    {'icon': Icons.add_shopping_cart, 'title': '6. Naya Order kaise banayein', 'steps': [
+      'Home par New Order button ya side menu → New Order dabayein.',
+      'Order type select karein: Dine-in ya available doosra order type.',
+      'Dine-in mein hall, order taker aur us order taker ka assigned table select karein.',
+      'Category chips se food category chunein ya search box mein item ka naam likhein.',
+      'Item par tap karke quantity add karein. Order mein tamam items aur quantities dobara check karein.',
+      'Discount dena ho to amount aur discount ki wajah/note zaroor likhein. Phir order save/send karein.'
+    ]},
+    {'icon': Icons.receipt_long, 'title': '7. KOT aur Kitchen ka tareeqa', 'steps': [
+      'Order kitchen bhejne par KOT generate hota hai. Kitchen staff Side menu → Kitchen & Orders ya neeche Kitchen tab khol sakta hai.',
+      'Kitchen KOT section mein order number, table, items aur KOT bhejne ka waqt check karein.',
+      'Preparation timer KOT send hone ke baad count hota hai; order banane ke waqt se nahi.',
+      'Kitchen staff order tayyar hone par Complete Order dabaye. Button ke andar ka text poora parhein aur ghalti se doosra order complete na karein.',
+      'Har order ka apna KOT/order number hota hai. Ek hi table ke alag running orders alag KOT ke sath reh sakte hain.'
+    ]},
+    {'icon': Icons.table_restaurant, 'title': '8. Same Table ke Multiple Orders aur Final Bill', 'steps': [
+      'Ek table par pehle se running order ho to bhi naya order banaya ja sakta hai. Screen par warning dikh sakti hai.',
+      'Naye order ka apna order number aur alag KOT hoga; kitchen usay alag tayyar karegi.',
+      'Jab table ka bill complete kiya jata hai to us table ke active orders ek combined customer bill mein jama hote hain.',
+      'Bill finalize karne se pehle items, quantities, discount aur total check karein.'
+    ]},
+    {'icon': Icons.cancel_outlined, 'title': '9. Order Cancel karna', 'steps': [
+      'Orders list mein woh order kholein jise cancel karna hai.',
+      'Cancel Order dabayein aur cancellation reason wazeh likhein.',
+      'Confirm karne se pehle order number aur table dobara check karein. Cancel kiya hua order normal active order ki tarah process nahi hota.',
+      'Ghalti se cancellation se bachne ke liye reason aur order details zaroor verify karein.'
+    ]},
+    {'icon': Icons.point_of_sale, 'title': '10. Sales, Cash aur Expenses', 'steps': [
+      'Side menu → Sales & Cash Control kholein.',
+      'Din ke start par opening cash enter karein.',
+      'Cash expense add karte waqt amount aur expense ki detail likhein taa-ke cash record samajh aaye.',
+      'Cash receive/payment entries aur available totals ko rozana check karein. Entry save karna na bhoolein.'
+    ]},
+    {'icon': Icons.analytics_outlined, 'title': '11. Reports ka istemal', 'steps': [
+      'Neeche Reports tab kholein.',
+      'Daily Sales report se din ki sales ka jaiza lein.',
+      'Item Sales report se dekhein ke kaun se items kitni quantity mein sell huay.',
+      'Sajji ki quantity report mein full = 1, half = 0.5 aur quarter = 0.25 ke hisaab se aggregate hoti hai.',
+      'Report dekhte waqt selected date/branch aur completed/cancelled orders ka status check karein.'
+    ]},
+    {'icon': Icons.backup_outlined, 'title': '12. Backup aur Data Safety', 'steps': [
+      'Owner: Side menu → Backup & Restore kholein.',
+      'Available backup option se data ki copy banayein aur file ko safe jagah par rakhein.',
+      'Restore sirf tab karein jab yaqeen ho ke sahi backup file select ki hai. Restore purane data ko replace kar sakta hai.',
+      'App ko band karne se pehle save operation complete hone dein. Zaroori data ka regular backup rakhein.'
+    ]},
+    {'icon': Icons.qr_code_2, 'title': '13. QR Menu', 'steps': [
+      'Owner: Side menu → QR Menu kholein.',
+      'QR menu ka maqsad customer ko menu link tak pohanchana hai.',
+      'Customer ko QR dene se pehle apne phone par scan karke link test karein. Public menu link/deployment available hona zaroori hai.'
+    ]},
+    {'icon': Icons.wifi_off, 'title': '14. Internet aur Printer ke hawale se zaroori baat', 'steps': [
+      'App ka bohat sa local order/configuration data device par save hota hai, lekin login aur kuch account functions Firebase/internet par depend kar sakte hain.',
+      'Is liye pehli dafa login aur staff account authorization ke liye internet zaroorat par sakta hai. Har feature ko mukammal offline samajh kar rely na karein.',
+      'Thermal printer ke liye print preview aur actual printer connection alag cheezein hain. Printer driver/connectivity verify kiye baghair print ko successful na samjhein.',
+      'Agar data ya login ka masla ho to bar bar app data clear/uninstall na karein. Pehle backup aur Owner se rabta karein.'
+    ]},
+  ];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('How to Use This App')),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xff8e0000), red]),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.menu_book_rounded, color: Colors.white, size: 34),
+            SizedBox(height: 10),
+            Text('POS User Guide', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+            SizedBox(height: 6),
+            Text('Har feature ka step-by-step tareeqa. Apna topic kholein, tamam steps parhein aur phir app mein wahi steps follow karein.', style: TextStyle(color: Colors.white, height: 1.45)),
+          ]),
+        ),
+        const SizedBox(height: 12),
+        ..._chapters.map((chapter) => Card(
+          margin: const EdgeInsets.only(bottom: 9),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+            side: BorderSide(color: red.withValues(alpha: .13)),
+          ),
+          child: ExpansionTile(
+            leading: CircleAvatar(
+              backgroundColor: red.withValues(alpha: .09),
+              child: Icon(chapter['icon'] as IconData, color: red),
+            ),
+            title: Text(chapter['title'] as String, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            children: [
+              ...(chapter['steps'] as List<String>).asMap().entries.map((entry) => Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    width: 25, height: 25,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: red.withValues(alpha: .09), borderRadius: BorderRadius.circular(8)),
+                    child: Text('\${entry.key + 1}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, fontSize: 12)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(entry.value, style: const TextStyle(height: 1.45, fontSize: 13))),
+                ]),
+              )),
+            ],
+          ),
+        )),
+        const SizedBox(height: 8),
+        const Text('Mashwara: Agar kisi screen par option nazar na aaye to ho sakta hai aapke staff role ko us feature ki permission na ho. Owner/Manager se rabta karein.', style: TextStyle(color: Colors.black54, height: 1.4, fontSize: 12)),
+      ],
+    ),
+  );
 }
 
 class FloorStaffPage extends StatefulWidget {
