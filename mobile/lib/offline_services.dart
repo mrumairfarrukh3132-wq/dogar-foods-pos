@@ -170,13 +170,18 @@ class PosOfflineStore {
     return savedPath != null;
   }
 
-  static Future<Map<String, dynamic>?> importBackup() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom, allowedExtensions: ['json'],
-      withData: true, allowMultiple: false,
-    );
-    if (result == null || result.files.isEmpty) return null;
-    final bytes = result.files.single.bytes;
+  static Future<Map<String, dynamic>?> importBackup({String? localPath}) async {
+    Uint8List? bytes;
+    if (localPath != null) {
+      bytes = await File(localPath).readAsBytes();
+    } else {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom, allowedExtensions: ['json'],
+        withData: true, allowMultiple: false,
+      );
+      if (result == null || result.files.isEmpty) return null;
+      bytes = result.files.single.bytes;
+    }
     if (bytes == null) throw Exception('Backup file read nahi ho saki.');
     final decoded = jsonDecode(utf8.decode(bytes));
     if (decoded is! Map ||
