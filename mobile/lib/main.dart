@@ -384,6 +384,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Timer? syncTimer;
   Timer? dashboardTimer;
   Timer? alertBeepTimer;
+  bool _dataLoaded = false, _savingData = false;
   int next = 1001, tab = 0;
   String currency = posCurrency, restaurant = posRestaurantName;
   List<Order> get activeBranchOrders => orders.where((o) => o.branch == posActiveBranch).toList();
@@ -394,7 +395,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _restoreLocalOrders();
-    syncTimer = Timer.periodic(const Duration(seconds: 5), (_) { _saveEverything(); });
+    syncTimer = Timer.periodic(const Duration(seconds: 5), (_) { if (_dataLoaded) _saveEverything(); });
     dashboardTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {});
@@ -413,7 +414,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+    if (_dataLoaded && (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached)) {
       _saveEverything();
     }
   }
@@ -492,7 +493,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     final saved = await PosOfflineStore.loadOrders();
-    if (saved.isEmpty) { setState(() { restaurant = posRestaurantName; currency = posCurrency; }); return; }
+    if (saved.isEmpty) { setState(() { restaurant = posRestaurantName; currency = posCurrency; }); _dataLoaded = true; return; }
     final restored = saved.map(Order.fromJson).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     setState(() {
@@ -504,6 +505,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       currency = posCurrency;
     });
     await PosOfflineStore.syncPending();
+    _dataLoaded = true;
   }
 
   Future<void> _cancelOrder(Order order) async {
@@ -550,11 +552,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   Future<void> _saveEverything() async {
+    if (!_dataLoaded || _savingData) return;
+    _savingData = true;
     try {
       await _persistLocalOrders();
       await posSaveConfiguration();
     } catch (error) {
       debugPrint('POS auto-save failed: $error');
+    } finally {
+      _savingData = false;
     }
   }
 
