@@ -22,7 +22,7 @@ Future<void> main() async {
   } catch (error) {
     firebaseError = error;
   }
-  runApp(DogarApp(firebaseError: firebaseError));
+  runApp(RestaurantPosApp(firebaseError: firebaseError));
 }
 
 const red = Color(0xFFC62828);
@@ -489,7 +489,7 @@ class _HomeState extends State<Home> {
       drawer: Drawer(child: ListView(children: [
         const DrawerHeader(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xff8e0000), red], begin: Alignment.topLeft, end: Alignment.bottomRight)), child: Align(
           alignment: Alignment.bottomLeft,
-          child: Text('DOGAR POS\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
+          child: Text('RESTAURANT\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
         )),
         _nav(Icons.add_shopping_cart, 'New Order', newOrder),
         _nav(Icons.point_of_sale, 'Sales & Cash Control', () => open(SalesCashControlPage(orders: activeBranchOrders, currency: currency))),
@@ -819,7 +819,7 @@ class OrdersPage extends StatelessWidget {
       itemBuilder: (context, i) { final o = orders[i]; return Card(child: ListTile(
         leading: CircleAvatar(backgroundColor: red.withValues(alpha: .1), child: const Icon(Icons.receipt_long, color: red)),
         title: Text('#${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
-        subtitle: Text('${o.hall} / ${o.table} • Served By: ${o.served}'),
+        subtitle: Text('${o.hall} / ${o.table} • Served By: ${o.served} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed'),
         trailing: Text('${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrderCompletionPage(order: o))),
       )); },
@@ -958,7 +958,8 @@ class KitchenPage extends StatelessWidget {
       children: orders.map((o) => Card(child: ListTile(
         leading: const Icon(Icons.soup_kitchen, color: red),
         title: Text('KOT #${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
-        subtitle: Text('${o.hall} / ${o.table} • ${o.items.entries.map((e) => '${e.value}× ${e.key}').join(', ')}'),
+        subtitle: Text('${o.hall} / ${o.table} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed • ${o.items.entries.map((e) => '${e.value}× ${e.key}').join(', ')}'),
+        trailing: DateTime.now().difference(o.createdAt).inMinutes >= 15 ? const Icon(Icons.warning_rounded, color: Colors.red, size: 28) : (DateTime.now().difference(o.createdAt).inMinutes >= 10 ? const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange, size: 26) : null),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
       ))).toList(),
     ),
