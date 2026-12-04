@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'offline_services.dart';
 const posRed=Color(0xFFC62828);
+double posOpeningCash = 0;
+final List<Map<String, dynamic>> posCashExpenses = [];
 
 // Cashier-specific hall defaults (local prototype; persistence/auth will be connected later).
 final Map<String, Map<String, dynamic>> posStaffProfiles = {
