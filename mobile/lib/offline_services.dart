@@ -74,7 +74,7 @@ class PosOfflineStore {
   static Future<Database> _openDatabase() async {
     final root = await dataDirectory();
     final path = '${root.path}/Database/dogar_pos.db';
-    final db = await openDatabase(
+    Future<Database> createFreshDatabase() => openDatabase(
       path,
       version: 1,
       onCreate: (database, version) async {
@@ -83,8 +83,75 @@ class PosOfflineStore {
         await database.execute('CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
       },
     );
-    await _migrateLegacyJson(db, root);
-    return db;
+
+    Database db;
+    try {
+      db = await createFreshDatabase();
+      await _migrateLegacyJson(db, root);
+      return db;
+    } catch (error) {
+      // Keep a copy of a damaged DB before attempting recovery. Never overwrite backups.
+      final damaged = File(path);
+      if (!await damaged.exists()) rethrow;
+      final stamp = DateTime.now().microsecondsSinceEpoch;
+      final preservedPath = '$path.corrupt-$stamp';
+      try {
+        await damaged.rename(preservedPath);
+        for (final suffix in ['-wal', '-shm']) {
+          final sidecar = File('$path$suffix');
+          if (await sidecar.exists()) await sidecar.rename('$preservedPath$suffix');
+        }
+      } catch (_) {
+        rethrow;
+      }
+      db = await createFreshDatabase();
+      await _restoreLatestValidBackupInto(db, root);
+      await db.insert('app_meta', {
+        'key': 'automatic_recovery',
+        'value': DateTime.now().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await _migrateLegacyJson(db, root);
+      return db;
+    }
+  }
+
+  static Future<void> _restoreLatestValidBackupInto(Database db, Directory root) async {
+    final dir = Directory('${root.path}/$_backupFolder');
+    if (!await dir.exists()) return;
+    final files = await dir.list().where((e) => e is File && e.path.endsWith('.json')).cast<File>().toList();
+    files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    for (final file in files) {
+      try {
+        final decoded = jsonDecode(await file.readAsString());
+        if (decoded is! Map ||
+            (decoded['format'] != 'dogar-pos-backup-v1' && decoded['format'] != 'restaurant-pos-backup-v1') ||
+            decoded['orders'] is! List) continue;
+        final config = Map<String, dynamic>.from(decoded)
+          ..remove('format')
+          ..remove('createdAt')
+          ..remove('orders')
+          ..remove('sourceDataFolder');
+        if (config.isNotEmpty) {
+          await db.insert('app_config', {'id': 1, 'payload': jsonEncode(config)}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        final batch = db.batch();
+        final rows = decoded['orders'] as List;
+        for (var i = 0; i < rows.length; i++) {
+          final row = Map<String, dynamic>.from(rows[i] as Map);
+          final localId = row['localId']?.toString() ?? 'recovered-$i-${row['no'] ?? 0}';
+          batch.insert('orders', {
+            'local_id': localId,
+            'order_no': (row['no'] as num?)?.toInt() ?? 0,
+            'created_at': row['createdAt']?.toString() ?? '',
+            'payload': jsonEncode(row),
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        await batch.commit(noResult: true);
+        return;
+      } catch (_) {
+        // A damaged/incomplete backup is skipped; try the next older verified file.
+      }
+    }
   }
 
   static Future<void> _migrateLegacyJson(Database db, Directory root) async {
