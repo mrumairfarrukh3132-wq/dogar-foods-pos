@@ -37,7 +37,7 @@ final List<Map<String, dynamic>> posCashExpenses = [];
 
 
 class Order {
-  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.kotSent = false, DateTime? completedAt, this.syncStatus = 'pending', this.expectedMinutes = 10}) : createdAt = createdAt ?? DateTime.now(), completedAt = completedAt;
+  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.kotSent = false, this.cancelled = false, this.cancelReason = '', DateTime? cancelledAt, DateTime? completedAt, this.syncStatus = 'pending', this.expectedMinutes = 10}) : createdAt = createdAt ?? DateTime.now(), completedAt = completedAt, cancelledAt = cancelledAt;
   factory Order.fromJson(Map<String, dynamic> json) => Order(
     (json['no'] as num).toInt(), json['type'] as String? ?? 'Dine-in',
     json['branch'] as String? ?? 'Main Branch', json['hall'] as String? ?? '—',
@@ -51,6 +51,9 @@ class Order {
     completed: json['completed'] == true,
     kotSent: json['kotSent'] == true,
     completedAt: DateTime.tryParse(json['completedAt']?.toString() ?? ''),
+    cancelled: json['cancelled'] == true,
+    cancelReason: json['cancelReason'] as String? ?? '',
+    cancelledAt: DateTime.tryParse(json['cancelledAt']?.toString() ?? ''),
     syncStatus: json['syncStatus'] as String? ?? 'pending',
     expectedMinutes: (json['expectedMinutes'] as num? ?? 10).toInt(),
   );
@@ -60,7 +63,7 @@ class Order {
     'subtotal': subtotal, 'discount': discount, 'discountGivenBy': discountGivenBy,
     'discountFor': discountFor, 'discountReason': discountReason, 'total': total,
     'currency': currency, 'createdAt': createdAt.toIso8601String(),
-    'completed': completed, 'kotSent': kotSent, 'completedAt': completedAt?.toIso8601String(), 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes,
+    'completed': completed, 'kotSent': kotSent, 'completedAt': completedAt?.toIso8601String(), 'cancelled': cancelled, 'cancelReason': cancelReason, 'cancelledAt': cancelledAt?.toIso8601String(), 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes,
   };
   final int no;
   final String type, branch, hall, table, served, currency;
@@ -69,8 +72,9 @@ class Order {
   String discountGivenBy, discountFor, discountReason;
   double total;
   DateTime createdAt;
-  bool completed, kotSent;
-  DateTime? completedAt;
+  bool completed, kotSent, cancelled;
+  String cancelReason;
+  DateTime? completedAt, cancelledAt;
   String syncStatus;
   int expectedMinutes;
   int get minutesLate => (DateTime.now().difference(createdAt).inMinutes - expectedMinutes).clamp(0, 100000);
@@ -478,6 +482,45 @@ class _HomeState extends State<Home> {
     await PosOfflineStore.syncPending();
   }
 
+  Future<void> _cancelOrder(Order order) async {
+    final reason = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Cancel Order #${order.no}?'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Cancellation reason is required.'),
+          const SizedBox(height: 10),
+          TextField(controller: reason, autofocus: true, maxLines: 3, maxLength: 200,
+            decoration: const InputDecoration(labelText: 'Cancellation reason', hintText: 'Enter why this order is being cancelled')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Keep Order')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white),
+            onPressed: () {
+              if (reason.text.trim().isEmpty) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Please enter a cancellation reason.')));
+                return;
+              }
+              Navigator.pop(dialogContext, true);
+            },
+            child: const Text('Confirm Cancellation'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      setState(() {
+        order.cancelled = true;
+        order.cancelReason = reason.text.trim();
+        order.cancelledAt = DateTime.now();
+      });
+      await _persistLocalOrders();
+    }
+    reason.dispose();
+  }
+
   Future<void> _persistLocalOrders() async {
     await PosOfflineStore.saveOrders(orders.map((o) => o.toJson()).toList());
   }
@@ -486,7 +529,7 @@ class _HomeState extends State<Home> {
   void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
     Order? running;
     for (final current in orders) {
-      if (o.type == 'Dine-in' && !current.completed && current.type == o.type && current.branch.trim().toLowerCase() == o.branch.trim().toLowerCase() && current.hall.trim().toLowerCase() == o.hall.trim().toLowerCase() && current.table.trim().toLowerCase() == o.table.trim().toLowerCase() && current.served.trim().toLowerCase() == o.served.trim().toLowerCase()) { running = current; break; }
+      if (o.type == 'Dine-in' && !current.completed && !current.cancelled && current.type == o.type && current.branch.trim().toLowerCase() == o.branch.trim().toLowerCase() && current.hall.trim().toLowerCase() == o.hall.trim().toLowerCase() && current.table.trim().toLowerCase() == o.table.trim().toLowerCase() && current.served.trim().toLowerCase() == o.served.trim().toLowerCase()) { running = current; break; }
     }
     setState(() {
       if (running != null) { running.mergeItems(o); }
@@ -500,14 +543,15 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       _dashboard(),
-      OrdersPage(orders: activeBranchOrders),
+      OrdersPage(orders: activeBranchOrders.where((o) => !o.cancelled).toList(), onCancel: _cancelOrder),
       KitchenPage(
-        orders: activeBranchOrders.where((o) => !o.completed).toList(),
+        orders: activeBranchOrders.where((o) => !o.completed && !o.cancelled).toList(),
         defaultFloor: posDefaultHallByBranch[posActiveBranch] ?? posCashierDefaultHall,
         onKotSent: (o) { setState(() => o.kotSent = true); _persistLocalOrders(); },
+        onCancel: _cancelOrder,
         onComplete: (o) { setState(() { o.completed = true; o.completedAt = DateTime.now(); }); _persistLocalOrders(); },
       ),
-      CompleteOrdersPage(orders: activeBranchOrders.where((o) => o.completed).toList()),
+      CompleteOrdersPage(orders: activeBranchOrders.where((o) => o.completed && !o.cancelled).toList()),
       ReportsPage(orders: activeBranchOrders, currency: currency),
     ];
     return Scaffold(
@@ -929,8 +973,9 @@ class _NewOrderState extends State<NewOrder> {
 }
 
 class OrdersPage extends StatelessWidget {
-  const OrdersPage({super.key, required this.orders});
+  const OrdersPage({super.key, required this.orders, required this.onCancel});
   final List<Order> orders;
+  final ValueChanged<Order> onCancel;
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('All Orders')),
     body: orders.isEmpty ? const Center(child: Text('No orders yet')) : ListView.builder(
@@ -939,7 +984,7 @@ class OrdersPage extends StatelessWidget {
         leading: CircleAvatar(backgroundColor: red.withValues(alpha: .1), child: const Icon(Icons.receipt_long, color: red)),
         title: Text('#${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
         subtitle: Text('${o.hall} / ${o.table} • Served By: ${o.served} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed'),
-        trailing: Text('${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
+        trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'cancel') onCancel(o); }, itemBuilder: (_) => const [PopupMenuItem(value: 'cancel', child: Text('Cancel Order'))], child: const Icon(Icons.more_vert)),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
       )); },
     ),
@@ -1054,11 +1099,12 @@ class CompleteOrdersPage extends StatelessWidget {
 }
 
 class KitchenPage extends StatefulWidget {
-  const KitchenPage({super.key, required this.orders, required this.defaultFloor, required this.onKotSent, required this.onComplete});
+  const KitchenPage({super.key, required this.orders, required this.defaultFloor, required this.onKotSent, required this.onComplete, required this.onCancel});
   final List<Order> orders;
   final String defaultFloor;
   final ValueChanged<Order> onKotSent;
   final ValueChanged<Order> onComplete;
+  final ValueChanged<Order> onCancel;
   @override State<KitchenPage> createState() => _KitchenPageState();
 }
 class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStateMixin {
@@ -1098,6 +1144,10 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
             final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => BillPage(o)));
             if (ok == true) widget.onComplete(o);
           }, child: const Text('Complete Order')),
+        PopupMenuButton<String>(
+          onSelected: (v) { if (v == 'cancel') widget.onCancel(o); },
+          itemBuilder: (_) => const [PopupMenuItem(value: 'cancel', child: Text('Cancel Order'))],
+        ),
       ]),
     ])),
   );
