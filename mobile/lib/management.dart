@@ -280,7 +280,7 @@ class _PosSettingsPageState extends State<PosSettingsPage>{
  DropdownButtonFormField<String>(initialValue:posHalls.contains(posDefaultHall)?posDefaultHall:null,items:posHalls.map((h)=>DropdownMenuItem(value:h,child:Text(h))).toList(),onChanged:(v){if(v!=null)setState(()=>posDefaultHallByBranch[posActiveBranch]=v);},decoration:const InputDecoration(labelText:'New orders will open on this hall')),
  const SizedBox(height:12),FilledButton(onPressed:()=>Navigator.pop(c,PosSettings(name.text.trim(),currency,address.text.trim(),phone.text.trim(),logoBase64,displayText.text.trim().isEmpty?'Restaurant Dashboard':displayText.text.trim())),child:const Text('Save Settings')),
  ListTile(leading:const Icon(Icons.print,color:posRed),title:const Text('Printer setup'),subtitle:const Text('Bill aur KOT ke liye separate ya single printer'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const PrinterRoutingPage()))),
- const ListTile(leading:Icon(Icons.cloud_sync,color:posRed),title:Text('Cloud & Offline Sync'),subtitle:Text('Firebase and local database integration pending'))
+ const ListTile(leading:Icon(Icons.offline_bolt,color:posRed),title:Text('Offline Data'),subtitle:Text('Orders, settings and backups are stored locally on this device'))
  ]));
 }
 
