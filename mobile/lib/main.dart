@@ -286,7 +286,8 @@ class _HomeState extends State<Home> {
   Timer? syncTimer;
   int next = 1001, tab = 0;
   String currency = posCurrency, restaurant = posRestaurantName;
-  double get sales => orders.fold(0, (s, o) => s + o.total);
+  List<Order> get activeBranchOrders => orders.where((o) => o.branch == posActiveBranch).toList();
+  double get sales => activeBranchOrders.fold(0, (s, o) => s + o.total);
 
   @override
   void initState() {
@@ -387,10 +388,10 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       _dashboard(),
-      OrdersPage(orders: orders),
-      KitchenPage(orders: orders.where((o) => !o.completed).toList()),
-      CompleteOrdersPage(orders: orders, onComplete: (o) { setState(() => o.completed = true); _persistLocalOrders(); }),
-      ReportsPage(orders: orders, currency: currency),
+      OrdersPage(orders: activeBranchOrders),
+      KitchenPage(orders: activeBranchOrders.where((o) => !o.completed).toList()),
+      CompleteOrdersPage(orders: activeBranchOrders, onComplete: (o) { setState(() => o.completed = true); _persistLocalOrders(); }),
+      ReportsPage(orders: activeBranchOrders, currency: currency),
     ];
     return Scaffold(
       appBar: AppBar(title: Text(restaurant, style: const TextStyle(fontWeight: FontWeight.w900))),
@@ -400,7 +401,7 @@ class _HomeState extends State<Home> {
           child: Text('DOGAR POS\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
         )),
         _nav(Icons.add_shopping_cart, 'New Order', newOrder),
-        _nav(Icons.point_of_sale, 'Sales & Cash Control', () => open(SalesCashControlPage(orders: orders, currency: currency))),
+        _nav(Icons.point_of_sale, 'Sales & Cash Control', () => open(SalesCashControlPage(orders: activeBranchOrders, currency: currency))),
         _nav(Icons.soup_kitchen, 'Kitchen & Orders', () => setState(() => tab = 2)),
         if (posCurrentCashier.startsWith('Owner')) ...[
           _nav(Icons.store, 'Branches', () => open(const BranchManagementPage())),
@@ -464,7 +465,7 @@ class _HomeState extends State<Home> {
     ),
     const SizedBox(height: 16),
     Row(children: [
-      Expanded(child: _stat('TODAY ORDERS', '${orders.length}', Icons.receipt_long)),
+      Expanded(child: _stat('BRANCH ORDERS', '${activeBranchOrders.length}', Icons.receipt_long)),
       const SizedBox(width: 10),
       Expanded(child: _stat('TOTAL SALES', '$currency ${sales.toStringAsFixed(0)}', Icons.payments)),
     ]),
