@@ -33,6 +33,8 @@ String posActiveBranch='Main Branch';
 final Map<String,List<String>> posHallsByBranch={'Main Branch':['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating']};
 final Map<String,Map<String,List<String>>> posTablesByBranch={'Main Branch':{for(final h in posHallsByBranch['Main Branch']!) h:List.generate(30,(i)=>'Table ${i+1}')}};
 final Map<String,Map<String,List<String>>> posOrderTakersByBranch={'Main Branch':{for(final h in posHallsByBranch['Main Branch']!) h:<String>[]}};
+// Each order taker has an explicit list of tables assigned within their hall.
+final Map<String,Map<String,Map<String,List<String>>>> posOrderTakerTablesByBranch={'Main Branch':{for(final h in posHallsByBranch['Main Branch']!) h:<String, List<String>>{}}};
 // Default hall is configured independently for every branch.
 final Map<String,String> posDefaultHallByBranch={'Main Branch':'Ground Floor'};
 List<String> get posHalls => posHallsByBranch.putIfAbsent(posActiveBranch,()=>[]);
@@ -50,6 +52,7 @@ Future<void> posSaveConfiguration() async {
     'branches': posBranches, 'activeBranch': posActiveBranch,
     'hallsByBranch': posHallsByBranch, 'tablesByBranch': posTablesByBranch,
     'orderTakersByBranch': posOrderTakersByBranch,
+    'orderTakerTablesByBranch': posOrderTakerTablesByBranch,
     'defaultHallByBranch': posDefaultHallByBranch,
     'menu': posMenu, 'menuPrepMinutes': posMenuPrepMinutes, 'menuCategories': posMenuCategories,
     'menuCategoryByItem': posMenuCategoryByItem,
