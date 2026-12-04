@@ -628,8 +628,9 @@ class _HomeState extends State<Home> {
         allTables.add(MapEntry(hall, table));
       }
     }
-    final activeDineIn = activeBranchOrders.where((o) => !o.completed && o.type == 'Dine-in').toList();
-    final late = activeDineIn.where((o) => o.minutesLate >= lateWarningMinutes).toList();
+    final activeOrders = activeBranchOrders.where((o) => !o.completed).toList();
+    final activeDineIn = activeOrders.where((o) => o.type == 'Dine-in').toList();
+    final late = activeOrders.where((o) => o.minutesLate >= lateWarningMinutes).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         const Expanded(child: Text('LIVE TABLES', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
