@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -16,6 +17,7 @@ class PosOfflineStore {
 
   static Database? _db;
   static Future<Database>? _opening;
+  static Future<void> _backupQueue = Future<void>.value();
 
   static Future<Directory> dataDirectory() async {
     final base = await getApplicationSupportDirectory();
@@ -89,14 +91,19 @@ class PosOfflineStore {
     final migrated = await db.query('app_meta', where: 'key = ?', whereArgs: ['legacy_json_migrated'], limit: 1);
     if (migrated.isNotEmpty) return;
 
+    var migrationComplete = true;
     final configFile = File('${root.path}/Database/configuration.json');
     if (await configFile.exists()) {
       try {
         final value = jsonDecode(await configFile.readAsString());
         if (value is Map) {
           await db.insert('app_config', {'id': 1, 'payload': jsonEncode(value)}, conflictAlgorithm: ConflictAlgorithm.replace);
+        } else {
+          migrationComplete = false;
         }
-      } catch (_) {}
+      } catch (_) {
+        migrationComplete = false;
+      }
     }
 
     final ordersFile = File('${root.path}/Database/orders.json');
@@ -116,10 +123,17 @@ class PosOfflineStore {
             }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);
+        } else {
+          migrationComplete = false;
         }
-      } catch (_) {}
+      } catch (_) {
+        migrationComplete = false;
+      }
     }
-    await db.insert('app_meta', {'key': 'legacy_json_migrated', 'value': DateTime.now().toIso8601String()}, conflictAlgorithm: ConflictAlgorithm.replace);
+    // Do not mark a failed migration as complete; retry next launch and retain source JSON.
+    if (migrationComplete) {
+      await db.insert('app_meta', {'key': 'legacy_json_migrated', 'value': DateTime.now().toIso8601String()}, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 
   static Future<void> saveConfiguration(Map<String, dynamic> config) async {
@@ -165,12 +179,26 @@ class PosOfflineStore {
   static Future<void> setCloudSyncEnabled(bool enabled) async {}
   static Future<int> syncPending() async => 0;
 
+  /// Serializes backup writes so timer and user-triggered snapshots cannot collide.
+  static Future<File> createAutomaticBackup(Map<String, dynamic> snapshot) {
+    final result = Completer<File>();
+    final queued = _backupQueue.then((_) async {
+      try {
+        result.complete(await _writeAutomaticBackup(snapshot));
+      } catch (error, stack) {
+        result.completeError(error, stack);
+      }
+    });
+    _backupQueue = queued;
+    return result.future;
+  }
+
   /// Writes a timestamped, verified local snapshot. Keeps the newest 30 copies.
-  static Future<File> createAutomaticBackup(Map<String, dynamic> snapshot) async {
+  static Future<File> _writeAutomaticBackup(Map<String, dynamic> snapshot) async {
     final root = await dataDirectory();
     final dir = Directory('${root.path}/$_backupFolder');
     if (!await dir.exists()) await dir.create(recursive: true);
-    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').replaceAll('.', '-');
+    final stamp = DateTime.now().microsecondsSinceEpoch.toString();
     final file = File('${dir.path}/dogar-pos-auto-$stamp.json');
     final temp = File('${file.path}.tmp');
     final payload = <String, dynamic>{
