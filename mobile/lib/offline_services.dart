@@ -105,7 +105,13 @@ class PosOfflineStore {
         rethrow;
       }
       db = await createFreshDatabase();
-      await _restoreLatestValidBackupInto(db, root);
+      final recovered = await _restoreLatestValidBackupInto(db, root);
+      if (recovered) {
+        await db.insert('app_meta', {
+          'key': 'legacy_json_migrated',
+          'value': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
       await db.insert('app_meta', {
         'key': 'automatic_recovery',
         'value': DateTime.now().toIso8601String(),
@@ -115,9 +121,9 @@ class PosOfflineStore {
     }
   }
 
-  static Future<void> _restoreLatestValidBackupInto(Database db, Directory root) async {
+  static Future<bool> _restoreLatestValidBackupInto(Database db, Directory root) async {
     final dir = Directory('${root.path}/$_backupFolder');
-    if (!await dir.exists()) return;
+    if (!await dir.exists()) return false;
     final files = await dir.list().where((e) => e is File && e.path.endsWith('.json')).cast<File>().toList();
     files.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
     for (final file in files) {
@@ -147,11 +153,12 @@ class PosOfflineStore {
           }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
         await batch.commit(noResult: true);
-        return;
+        return true;
       } catch (_) {
         // A damaged/incomplete backup is skipped; try the next older verified file.
       }
     }
+    return false;
   }
 
   static Future<void> _migrateLegacyJson(Database db, Directory root) async {
