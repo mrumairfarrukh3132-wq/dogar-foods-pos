@@ -9,11 +9,11 @@ final List<Map<String, dynamic>> posCashExpenses = [];
 
 // Cashier-specific hall defaults (local prototype; persistence/auth will be connected later).
 final Map<String, Map<String, dynamic>> posStaffProfiles = {
-  'Owner — umairfarrukh3132@gmail.com': {
-    'role': 'Owner', 'email': 'umairfarrukh3132@gmail.com', 'defaultHall': 'Ground Floor', 'canChangeHall': true,
+  'Owner': {
+    'role': 'Owner', 'defaultHall': 'Ground Floor', 'canChangeHall': true,
   },
 };
-String posCurrentCashier = 'Owner — umairfarrukh3132@gmail.com';
+String posCurrentCashier = 'Owner';
 String get posCashierDefaultHall {
   final profile = posStaffProfiles[posCurrentCashier];
   final assigned = profile?['defaultHall'] as String?;
