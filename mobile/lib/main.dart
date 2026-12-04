@@ -543,7 +543,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       _dashboard(),
-      OrdersPage(orders: activeBranchOrders.where((o) => !o.cancelled).toList(), onCancel: _cancelOrder),
+      OrdersPage(orders: activeBranchOrders, onCancel: _cancelOrder),
       KitchenPage(
         orders: activeBranchOrders.where((o) => !o.completed && !o.cancelled).toList(),
         defaultFloor: posDefaultHallByBranch[posActiveBranch] ?? posCashierDefaultHall,
@@ -983,8 +983,12 @@ class OrdersPage extends StatelessWidget {
       itemBuilder: (context, i) { final o = orders[i]; return Card(child: ListTile(
         leading: CircleAvatar(backgroundColor: red.withValues(alpha: .1), child: const Icon(Icons.receipt_long, color: red)),
         title: Text('#${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
-        subtitle: Text('${o.hall} / ${o.table} • Served By: ${o.served} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed'),
-        trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'cancel') onCancel(o); }, itemBuilder: (_) => const [PopupMenuItem(value: 'cancel', child: Text('Cancel Order'))], child: const Icon(Icons.more_vert)),
+        subtitle: Text(o.cancelled
+          ? '${o.hall} / ${o.table} • CANCELLED • Reason: ${o.cancelReason}'
+          : '${o.hall} / ${o.table} • Served By: ${o.served} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed'),
+        trailing: o.cancelled
+          ? const Chip(label: Text('CANCELLED'), backgroundColor: Color(0xFFFFE0E0))
+          : PopupMenuButton<String>(onSelected: (v) { if (v == 'cancel') onCancel(o); }, itemBuilder: (_) => const [PopupMenuItem(value: 'cancel', child: Text('Cancel Order'))], child: const Icon(Icons.more_vert)),
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
       )); },
     ),
