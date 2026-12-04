@@ -2018,7 +2018,17 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       final staffData = data['staffProfiles'] as Map? ?? {};
       if (staffData.isNotEmpty) { posStaffProfiles..clear()..addAll(staffData.map((k,v) => MapEntry(k.toString(), Map<String,dynamic>.from(v as Map)))); }
       posOpeningCash = (data['openingCash'] as num? ?? posOpeningCash).toDouble();
-      posCashExpenses..clear()..addAll((data['cashExpenses'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)));
+      posCashExpenses
+        ..clear()
+        ..addAll((data['cashExpenses'] as List? ?? []).whereType<Map>().map((e) {
+          final item = Map<String, dynamic>.from(e);
+          final rawDate = item['date'];
+          item['date'] = rawDate is DateTime
+              ? rawDate
+              : DateTime.tryParse(rawDate?.toString() ?? '') ?? DateTime.now();
+          item['amount'] = (item['amount'] as num? ?? 0).toDouble();
+          return item;
+        }));
       await posSaveConfiguration();
       final rows = (data['orders'] as List? ?? []).map((e) => Map<String,dynamic>.from(e as Map)).toList();
       final restored = rows.map(Order.fromJson).toList();
