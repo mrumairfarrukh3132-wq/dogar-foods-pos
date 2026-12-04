@@ -191,7 +191,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Timer? automaticBackupTimer;
   Timer? dashboardTimer;
   Timer? alertBeepTimer;
-  bool _dataLoaded = false, _savingData = false;
+  bool _dataLoaded = false, _savingData = false, _backupFailureShown = false;
   int next = 1001, tab = 0;
   String currency = posCurrency, restaurant = posRestaurantName;
   List<Order> get activeBranchOrders => orders.where((o) => o.branch == posActiveBranch).toList();
@@ -400,9 +400,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     reason.dispose();
   }
 
-  Future<void> _persistLocalOrders() async {
+  Future<void> _persistLocalOrders({bool backup = true}) async {
     await PosOfflineStore.saveOrders(orders.map((o) => o.toJson()).toList());
-    if (_dataLoaded) await _createAutomaticBackup();
+    if (backup && _dataLoaded) await _createAutomaticBackup();
   }
 
   Future<void> _createAutomaticBackup() async {
@@ -413,8 +413,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ...config,
         'orders': orders.map((o) => o.toJson()).toList(),
       });
+      _backupFailureShown = false;
     } catch (error) {
       debugPrint('POS automatic backup failed: $error');
+      if (mounted && !_backupFailureShown) {
+        _backupFailureShown = true;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Automatic backup fail hua. Phone storage check karein.')));
+      }
     }
   }
 
@@ -422,8 +427,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if (!_dataLoaded || _savingData) return;
     _savingData = true;
     try {
-      await _persistLocalOrders();
+      await _persistLocalOrders(backup: false);
       await posSaveConfiguration();
+      await _createAutomaticBackup();
     } catch (error) {
       debugPrint('POS auto-save failed: $error');
     } finally {
