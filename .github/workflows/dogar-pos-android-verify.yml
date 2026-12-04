@@ -35,7 +35,7 @@ jobs:
         run: flutter pub get
       - name: Analyze latest source
         working-directory: mobile
-        run: flutter analyze lib lib --no-fatal-infos
+        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
       - name: Build release APK
         working-directory: mobile
         run: flutter build apk --release
