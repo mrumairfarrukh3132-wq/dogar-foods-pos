@@ -1566,7 +1566,7 @@ class PosHowToUsePage extends StatelessWidget {
                     width: 25, height: 25,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: red.withValues(alpha: .09), borderRadius: BorderRadius.circular(8)),
-                    child: Text('\${entry.key + 1}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, fontSize: 12)),
+                    child: Text('${entry.key + 1}', style: const TextStyle(color: red, fontWeight: FontWeight.w900, fontSize: 12)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(child: Text(entry.value, style: const TextStyle(height: 1.45, fontSize: 13))),
