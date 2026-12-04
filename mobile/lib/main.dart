@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -281,6 +282,7 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   final orders = <Order>[];
+  Timer? syncTimer;
   int next = 1001, tab = 0;
   String currency = posCurrency, restaurant = posRestaurantName;
   double get sales => orders.fold(0, (s, o) => s + o.total);
@@ -289,11 +291,66 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     _restoreLocalOrders();
+    syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      PosOfflineStore.syncPending();
+    });
+  }
+
+  @override
+  void dispose() {
+    syncTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _restoreLocalOrders() async {
+    final config = await PosOfflineStore.loadConfiguration();
+    if (config.isNotEmpty) {
+      posRestaurantName = config['restaurantName'] as String? ?? posRestaurantName;
+      posRestaurantAddress = config['restaurantAddress'] as String? ?? posRestaurantAddress;
+      posRestaurantPhone = config['restaurantPhone'] as String? ?? posRestaurantPhone;
+      posCurrency = config['currency'] as String? ?? posCurrency;
+      posBranches
+        ..clear()
+        ..addAll(List<String>.from(config['branches'] as List? ?? posBranches));
+      if (posBranches.isEmpty) posBranches.add('Main Branch');
+      posActiveBranch = posBranches.contains(config['activeBranch']) ? config['activeBranch'] as String : posBranches.first;
+      final hallsData = config['hallsByBranch'] as Map? ?? {};
+      posHallsByBranch
+        ..clear()
+        ..addAll(hallsData.map((k,v) => MapEntry(k.toString(), List<String>.from(v as List))));
+      final tablesData = config['tablesByBranch'] as Map? ?? {};
+      posTablesByBranch
+        ..clear()
+        ..addAll(tablesData.map((k,v) => MapEntry(k.toString(), (v as Map).map((h,ts) => MapEntry(h.toString(), List<String>.from(ts as List))))));
+      final takersData = config['orderTakersByBranch'] as Map? ?? {};
+      posOrderTakersByBranch
+        ..clear()
+        ..addAll(takersData.map((k,v) => MapEntry(k.toString(), (v as Map).map((h,ts) => MapEntry(h.toString(), List<String>.from(ts as List))))));
+      final defaults = config['defaultHallByBranch'] as Map? ?? {};
+      posDefaultHallByBranch
+        ..clear()
+        ..addAll(defaults.map((k,v) => MapEntry(k.toString(), v.toString())));
+      final menuData = config['menu'] as Map? ?? {};
+      if (menuData.isNotEmpty) {
+        menu
+          ..clear()
+          ..addAll(menuData.map((k,v) => MapEntry(k.toString(), (v as num).toDouble())));
+      }
+      posMenuCategories
+        ..clear()
+        ..addAll(List<String>.from(config['menuCategories'] as List? ?? posMenuCategories));
+      final catData = config['menuCategoryByItem'] as Map? ?? {};
+      posMenuCategoryByItem
+        ..clear()
+        ..addAll(catData.map((k,v) => MapEntry(k.toString(), v.toString())));
+      posPrinterMode = config['printerMode'] as String? ?? posPrinterMode;
+      posBillPrinter = config['billPrinter'] as String? ?? posBillPrinter;
+      posKotPrinter = config['kotPrinter'] as String? ?? posKotPrinter;
+      posPrinterConnection = config['printerConnection'] as String? ?? posPrinterConnection;
+    }
+    if (!mounted) return;
     final saved = await PosOfflineStore.loadOrders();
-    if (!mounted || saved.isEmpty) return;
+    if (saved.isEmpty) { setState(() { restaurant = posRestaurantName; currency = posCurrency; }); return; }
     final restored = saved.map(Order.fromJson).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     setState(() {
@@ -301,6 +358,8 @@ class _HomeState extends State<Home> {
         ..clear()
         ..addAll(restored);
       next = (orders.map((o) => o.no).fold<int>(1000, (a, b) => a > b ? a : b)) + 1;
+      restaurant = posRestaurantName;
+      currency = posCurrency;
     });
     await PosOfflineStore.syncPending();
   }
@@ -355,7 +414,7 @@ class _HomeState extends State<Home> {
         _nav(Icons.settings, 'Restaurant Settings', () async {
           final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
             builder: (_) => PosSettingsPage(name: restaurant, currency: currency, address: posRestaurantAddress, phone: posRestaurantPhone)));
-          if (v != null) setState(() { restaurant = v.name; currency = v.currency; posRestaurantName = v.name; posCurrency = v.currency; posRestaurantAddress = v.address; posRestaurantPhone = v.phone; });
+          if (v != null) { setState(() { restaurant = v.name; currency = v.currency; posRestaurantName = v.name; posCurrency = v.currency; posRestaurantAddress = v.address; posRestaurantPhone = v.phone; }); posSaveConfiguration(); }
         }),
       ])),
       body: AnimatedSwitcher(
