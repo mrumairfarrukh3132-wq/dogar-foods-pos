@@ -1033,7 +1033,7 @@ class _NewOrderState extends State<NewOrder> {
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 12),
       child: SizedBox(height: 56, child: FilledButton.icon(
         style: FilledButton.styleFrom(backgroundColor: red, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17))),
-        onPressed: cart.isEmpty || served.trim().isEmpty || (type == 'Dine-in' && table.trim().isEmpty) || ((double.tryParse(discount.text) ?? 0) > && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
+        onPressed: cart.isEmpty || served.trim().isEmpty || (type == 'Dine-in' && table.trim().isEmpty) || ((double.tryParse(discount.text) ?? 0) > 0 && (discountFor.text.trim().isEmpty || discountReason.text.trim().isEmpty || discountGivenBy.text.trim().isEmpty)) ? null : () {
           final d = (double.tryParse(discount.text) ?? 0).clamp(0, subtotal).toDouble();
           final estimatedMinutes = cart.keys.map((item) => posMenuPrepMinutes[item] ?? 10).fold<int>(0, (a,b) => a > b ? a : b);
           final order = Order(widget.no, type, posActiveBranch, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
