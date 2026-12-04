@@ -2245,7 +2245,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         leading: const Icon(Icons.backup_outlined, color: red),
         title: Text(item['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text('${item['modified']} • ${((item['size'] as int) / 1024).toStringAsFixed(1)} KB'),
-        trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+        trailing: Wrap(children: [
           IconButton(tooltip: 'Restore this backup', icon: const Icon(Icons.restore), onPressed: busy ? null : () => _restore(item['path'] as String)),
           IconButton(tooltip: 'Delete this backup', icon: const Icon(Icons.delete_outline), onPressed: busy ? null : () => _deleteBackup(item)),
         ]),
