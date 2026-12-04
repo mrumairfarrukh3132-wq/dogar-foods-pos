@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'management.dart';
+import 'offline_services.dart';
 
 const String posOwnerEmail = 'umairfarrukh3132@gmail.com';
 const String _accountsKey = 'dogar_pos_floor_cashier_accounts_v1';
@@ -163,6 +164,7 @@ class _FloorCashierAccountsPageState extends State<FloorCashierAccountsPage> {
         username.clear();
         password.clear();
       });
+      await posSaveConfiguration();
       await _reload();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Floor aur cashier login create ho gaye.')));
     } catch (e) {
