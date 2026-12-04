@@ -291,6 +291,16 @@ class PosOfflineStore {
       throw Exception('Automatic backup verification failed: required data is missing.');
     }
     await temp.rename(file.path);
+    if (!await file.exists() || await file.length() == 0) {
+      throw Exception('Backup final file device par verify nahi hui.');
+    }
+    final finalDecoded = jsonDecode(await file.readAsString());
+    if (finalDecoded is! Map ||
+        finalDecoded['format'] != 'dogar-pos-backup-v1' ||
+        finalDecoded['orders'] is! List ||
+        finalDecoded['createdAt'] is! String) {
+      throw Exception('Final backup file verification failed.');
+    }
     final backups = await listAutomaticBackups();
     if (backups.length > 30) {
       for (final old in backups.skip(30)) {
