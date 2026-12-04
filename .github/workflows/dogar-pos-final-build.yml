@@ -8,9 +8,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: dogar-pos-final-apk
+  cancel-in-progress: true
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -38,7 +42,13 @@ jobs:
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
       - name: Build APK
         working-directory: mobile
-        run: flutter build apk --release
+        run: |
+          for attempt in 1 2 3; do
+            flutter build apk --release && exit 0
+            echo "APK build attempt $attempt failed; retrying after dependency throttling/network errors."
+            sleep 25
+          done
+          exit 1
       - name: Upload direct APK artifact
         uses: actions/upload-artifact@v4
         with:
