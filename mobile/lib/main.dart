@@ -1119,7 +1119,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
   Future<void> _backup() async {
     setState(() => busy = true);
     try {
-      await PosOfflineStore.exportBackup({
+      final saved = await PosOfflineStore.exportBackup({
         'orders': widget.orders.map((o) => o.toJson()).toList(),
         'branches': posBranches,
         'activeBranch': posActiveBranch,
@@ -1139,7 +1139,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         'restaurantPhone': posRestaurantPhone,
         'currency': posCurrency,
       });
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup export process complete.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved ? 'Backup file save ho gayi.' : 'Backup save cancel kar di gayi.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Backup nahi ban saka: $e')));
     } finally { if (mounted) setState(() => busy = false); }
