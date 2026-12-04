@@ -407,7 +407,7 @@ class _HomeState extends State<Home> {
         _nav(Icons.point_of_sale, 'Sales & Cash Control', () => open(SalesCashControlPage(orders: activeBranchOrders, currency: currency))),
         _nav(Icons.soup_kitchen, 'Kitchen & Orders', () => setState(() => tab = 2)),
         if (posCurrentCashier.startsWith('Owner')) ...[
-          _nav(Icons.store, 'Branches', () => open(BranchManagementPage(onRename: (oldName, newName) { setState(() { for (final order in orders.where((o) => o.branch == oldName)) { /* branch field is immutable; historical order keeps original branch label */ } }); }))),
+          _nav(Icons.store, 'Branches', () => open(BranchManagementPage(usedBranches: orders.map((o) => o.branch).toSet()))),
           _nav(Icons.qr_code_2, 'QR Menu', () => open(const PosQrMenuPage())),
           _nav(Icons.backup, 'Backup & Restore', () => open(BackupRestorePage(orders: orders, onRestored: (items) { setState(() { orders..clear()..addAll(items); next = (orders.map((o) => o.no).fold<int>(1000, (a,b) => a>b?a:b))+1; }); _persistLocalOrders(); }))),
           _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
