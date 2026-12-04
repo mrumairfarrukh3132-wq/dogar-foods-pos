@@ -15,6 +15,22 @@ class PosOfflineStore {
     final base = await getApplicationSupportDirectory();
     final dir = Directory('${base.path}/$_folderName');
     if (!await dir.exists()) await dir.create(recursive: true);
+    // One-time migration from the earlier external app-files folder, if it contains user data.
+    try {
+      final legacyBase = await getExternalStorageDirectory();
+      if (legacyBase != null) {
+        final legacy = Directory('${legacyBase.path}/$_folderName');
+        if (await legacy.exists()) {
+          for (final name in [_ordersFile, _configFile]) {
+            final oldFile = File('${legacy.path}/$name');
+            final newFile = File('${dir.path}/$name');
+            if (await oldFile.exists() && !await newFile.exists()) {
+              await oldFile.copy(newFile.path);
+            }
+          }
+        }
+      }
+    } catch (_) {}
     return dir;
   }
 
