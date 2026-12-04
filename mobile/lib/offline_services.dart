@@ -208,8 +208,11 @@ class PosOfflineStore {
     };
     await temp.writeAsString(const JsonEncoder.withIndent('  ').convert(payload), flush: true);
     final decoded = jsonDecode(await temp.readAsString());
-    if (decoded is! Map || decoded['format'] != 'dogar-pos-backup-v1') {
-      throw Exception('Automatic backup verification failed.');
+    if (decoded is! Map ||
+        decoded['format'] != 'dogar-pos-backup-v1' ||
+        decoded['orders'] is! List ||
+        decoded['createdAt'] is! String) {
+      throw Exception('Automatic backup verification failed: required data is missing.');
     }
     await temp.rename(file.path);
     final backups = await listAutomaticBackups();
