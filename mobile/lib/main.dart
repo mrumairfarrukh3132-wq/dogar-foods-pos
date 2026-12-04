@@ -924,7 +924,7 @@ class OrdersPage extends StatelessWidget {
         title: Text('#${o.no} • ${o.type}', style: const TextStyle(fontWeight: FontWeight.w900)),
         subtitle: Text('${o.hall} / ${o.table} • Served By: ${o.served} • ${DateTime.now().difference(o.createdAt).inMinutes} min elapsed'),
         trailing: Text('${o.currency} ${o.total.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900)),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OrderCompletionPage(order: o))),
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: o))),
       )); },
     ),
   );
