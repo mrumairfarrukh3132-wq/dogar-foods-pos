@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -339,12 +338,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             children: const [
               Text('Pehli dafa istemal se pehle Owner ye setup isi tarteeb se mukammal kare:'),
               SizedBox(height: 12),
-              _FirstRunStep(number: '1', title: 'Restaurant Settings', detail: 'Naam, logo, address, phone aur currency set karein.'),
-              _FirstRunStep(number: '2', title: 'Branches aur Tables', detail: 'Branch, floor/hall aur har hall ki tables banayein.'),
-              _FirstRunStep(number: '3', title: 'Menu & Prices', detail: 'Categories, items, prices aur kitchen preparation time add karein.'),
-              _FirstRunStep(number: '4', title: 'Staff Setup', detail: 'Staff names aur Order Takers ki table assignments set karein.'),
-              _FirstRunStep(number: '5', title: 'Practice', detail: 'Staff ke saath aik test order, KOT aur final bill ka flow check karein.'),
-              _FirstRunStep(number: '6', title: 'Daily Control', detail: 'Sales, cash entries, reports aur regular backup check karein.'),
+              _FirstRunStep(number: '1', title: 'Restaurant Settings', detail: 'Restaurant ka naam, logo, address, phone aur currency set karein.'),
+              _FirstRunStep(number: '2', title: 'Branches', detail: 'Apni tamam branches add karein aur active branch select karein.'),
+              _FirstRunStep(number: '3', title: 'Floors aur Halls', detail: 'Har branch ke Ground Floor, Basement ya doosre halls banayein.'),
+              _FirstRunStep(number: '4', title: 'Tables', detail: 'Har hall ke andar tables add karein aur unke naam/number check karein.'),
+              _FirstRunStep(number: '5', title: 'Menu Categories', detail: 'Food, Drinks, BBQ aur doosri menu categories banayein.'),
+              _FirstRunStep(number: '6', title: 'Menu Items & Prices', detail: 'Items, prices aur kitchen preparation time add karein.'),
+              _FirstRunStep(number: '7', title: 'Order Takers', detail: 'Har floor ke Order Takers ke naam add karein; login/password nahi chahiye.'),
+              _FirstRunStep(number: '8', title: 'Table Assignments', detail: 'Har Order Taker ko uski zimmedari wali tables assign karein.'),
+              _FirstRunStep(number: '9', title: 'Opening Cash', detail: 'Shift ka opening cash aur basic cash settings set karein.'),
+              _FirstRunStep(number: '10', title: 'Sample Order', detail: 'Aik test order bana kar items, table aur Order Taker check karein.'),
+              _FirstRunStep(number: '11', title: 'KOT & Final Bill', detail: 'Kitchen KOT, completion aur final bill ka flow test karein.'),
+              _FirstRunStep(number: '12', title: 'Backup & Data Safety', detail: 'Automatic backup list dekhein aur aik portable backup export karein.'),
               SizedBox(height: 10),
               Text('Zaroori: POS ka local data internet ke baghair save hota hai. Backup folder aur printer ki compatibility check karte rahein.', style: TextStyle(color: Colors.red, fontSize: 12, height: 1.4)),
             ],
