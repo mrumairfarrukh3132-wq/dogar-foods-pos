@@ -27,6 +27,11 @@ List<String> get halls => posHalls;
 Map<String, List<String>> get floorOrderTakers => posOrderTakers;
 final Map<String, double> menu = posMenu;
 
+// Cash control prototype data; persistent cloud storage is not connected yet.
+double posOpeningCash = 0;
+final List<Map<String, dynamic>> posCashExpenses = [];
+
+
 class Order {
   Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency);
   final int no;
@@ -289,6 +294,8 @@ class _HomeState extends State<Home> {
           child: Text('DOGAR POS\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
         )),
         _nav(Icons.add_shopping_cart, 'New Order', newOrder),
+        _nav(Icons.point_of_sale, 'Sales & Cash Control', () => open(SalesCashControlPage(orders: orders, currency: currency))),
+        _nav(Icons.soup_kitchen, 'Kitchen & Orders', () => setState(() => tab = 2)),
         if (posCurrentCashier.startsWith('Owner')) ...[
           _nav(Icons.store, 'Branches', () => open(const BranchManagementPage())),
           _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
@@ -361,6 +368,7 @@ class _HomeState extends State<Home> {
       _tile('All Orders', Icons.receipt_long, () => setState(() => tab = 1)),
       _tile('Kitchen KOT', Icons.soup_kitchen, () => setState(() => tab = 2)),
       _tile('Halls & Tables', Icons.table_restaurant, () => open(const HallsPage())),
+      _tile('Sales & Cash', Icons.point_of_sale, () => open(SalesCashControlPage(orders: orders, currency: currency))),
     ]),
     const SizedBox(height: 12),
     const Text('MANAGEMENT', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
@@ -911,4 +919,75 @@ class _ReportsPageState extends State<ReportsPage> {
           subtitle: Text('Date-wise report filhal isi app session ke orders se banti hai. App band/restart hone par orders abhi save nahi rehte.')),
       ]));
   }
+}
+
+
+class SalesCashControlPage extends StatefulWidget {
+  const SalesCashControlPage({super.key, required this.orders, required this.currency});
+  final List<Order> orders;
+  final String currency;
+  @override State<SalesCashControlPage> createState() => _SalesCashControlPageState();
+}
+class _SalesCashControlPageState extends State<SalesCashControlPage> {
+  final expenseTitle = TextEditingController();
+  final expenseAmount = TextEditingController();
+  DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+  String _money(double v) => '${widget.currency} ${v.toStringAsFixed(0)}';
+  double get todaySales => widget.orders.where((o) => _day(o.createdAt) == _day(DateTime.now()) && o.completed).fold(0.0, (s, o) => s + o.total);
+  double get todayExpenses => posCashExpenses.where((e) => _day(e['date'] as DateTime) == _day(DateTime.now())).fold(0.0, (s, e) => s + (e['amount'] as double));
+  double get expectedCash => posOpeningCash + todaySales - todayExpenses;
+
+  Future<void> _setOpening() async {
+    final c = TextEditingController(text: posOpeningCash.toStringAsFixed(0));
+    final value = await showDialog<double>(context: context, builder: (d) => AlertDialog(
+      title: const Text('Set Opening Cash'),
+      content: TextField(controller: c, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Opening cash (${widget.currency})')),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(d, double.tryParse(c.text)), child: const Text('Save'))],
+    ));
+    c.dispose();
+    if (value != null && value >= 0) setState(() => posOpeningCash = value);
+  }
+
+  Future<void> _addExpense() async {
+    expenseTitle.clear(); expenseAmount.clear();
+    final result = await showDialog<Map<String, dynamic>>(context: context, builder: (d) => AlertDialog(
+      title: const Text('Add Cash Expense'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: expenseTitle, decoration: const InputDecoration(labelText: 'Expense reason')),
+        TextField(controller: expenseAmount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Amount (${widget.currency})')),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+        FilledButton(onPressed: () { final title = expenseTitle.text.trim(); final amount = double.tryParse(expenseAmount.text); if (title.isNotEmpty && amount != null && amount > 0) Navigator.pop(d, {'title': title, 'amount': amount}); }, child: const Text('Add Expense'))],
+    ));
+    if (result != null) setState(() => posCashExpenses.insert(0, {...result, 'date': DateTime.now()}));
+  }
+
+  @override void dispose() { expenseTitle.dispose(); expenseAmount.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) {
+    final completedToday = widget.orders.where((o) => _day(o.createdAt) == _day(DateTime.now()) && o.completed).toList();
+    final pendingToday = widget.orders.where((o) => _day(o.createdAt) == _day(DateTime.now()) && !o.completed).toList();
+    final expensesToday = posCashExpenses.where((e) => _day(e['date'] as DateTime) == _day(DateTime.now())).toList();
+    return Scaffold(appBar: AppBar(title: const Text('Sales & Cash Control')), body: ListView(padding: const EdgeInsets.all(14), children: [
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('TODAY SALES SUMMARY', style: TextStyle(fontWeight: FontWeight.w900)),
+        const SizedBox(height: 12), _line('Completed orders', '${completedToday.length}'), _line('Pending orders', '${pendingToday.length}'),
+        _line('Completed sales', _money(todaySales)), _line('Cash expenses', _money(todayExpenses)),
+      ]))),
+      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('CASH RECONCILIATION', style: TextStyle(fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8), _line('Opening cash', _money(posOpeningCash)), _line('Plus completed sales', _money(todaySales)),
+        _line('Less expenses', '- ${_money(todayExpenses)}'), const Divider(),
+        _line('Expected cash in drawer', _money(expectedCash), bold: true),
+        const SizedBox(height: 10), SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _setOpening, icon: const Icon(Icons.account_balance_wallet), label: const Text('Set / Update Opening Cash'))),
+      ]))),
+      Row(children: [const Expanded(child: Text('CASH EXPENSES', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))), FilledButton.icon(onPressed: _addExpense, icon: const Icon(Icons.add), label: const Text('Add'))]),
+      if (expensesToday.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('Aaj koi cash expense record nahi hua.'))),
+      ...expensesToday.map((e) => Card(child: ListTile(leading: const Icon(Icons.money_off, color: red), title: Text(e['title'] as String), trailing: Text('- ${_money(e['amount'] as double)}', style: const TextStyle(fontWeight: FontWeight.w900))))),
+      const Padding(padding: EdgeInsets.all(8), child: Text('Note: Ye cash data filhal isi device ki temporary memory mein hai. App restart ya doosre device par data محفوظ nahi rahega. Completed orders ko cash received maana gaya hai; payment-method tracking aur permanent database abhi connect nahi.', style: TextStyle(color: Colors.black54, fontSize: 12))),
+    ]));
+  }
+  Widget _line(String label, String value, {bool bold = false}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(children: [Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w900 : FontWeight.w500))), Text(value, style: TextStyle(fontWeight: FontWeight.w900, color: bold ? red : null))]),
+  );
 }
