@@ -1141,6 +1141,23 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     try {
       final data = await PosOfflineStore.importBackup();
       if (data == null) return;
+      final branches = List<String>.from(data['branches'] as List? ?? []);
+      if (branches.isNotEmpty) { posBranches..clear()..addAll(branches); }
+      posActiveBranch = posBranches.contains(data['activeBranch']) ? data['activeBranch'] as String : posBranches.first;
+      final hallsData = data['hallsByBranch'] as Map? ?? {};
+      if (hallsData.isNotEmpty) { posHallsByBranch..clear()..addAll(hallsData.map((k,v)=>MapEntry(k.toString(),List<String>.from(v as List)))); }
+      final tablesData = data['tablesByBranch'] as Map? ?? {};
+      if (tablesData.isNotEmpty) { posTablesByBranch..clear()..addAll(tablesData.map((k,v)=>MapEntry(k.toString(),(v as Map).map((h,ts)=>MapEntry(h.toString(),List<String>.from(ts as List)))))); }
+      final categoryData = data['menuCategoryByItem'] as Map? ?? {};
+      if (categoryData.isNotEmpty) { posMenuCategoryByItem..clear()..addAll(categoryData.map((k,v)=>MapEntry(k.toString(),v.toString()))); }
+      final menuData = data['menu'] as Map? ?? {};
+      if (menuData.isNotEmpty) { menu..clear()..addAll(menuData.map((k,v)=>MapEntry(k.toString(),(v as num).toDouble()))); }
+      posMenuCategories..clear()..addAll(List<String>.from(data['menuCategories'] as List? ?? posMenuCategories));
+      posRestaurantName = data['restaurantName'] as String? ?? posRestaurantName;
+      posRestaurantAddress = data['restaurantAddress'] as String? ?? posRestaurantAddress;
+      posRestaurantPhone = data['restaurantPhone'] as String? ?? posRestaurantPhone;
+      posCurrency = data['currency'] as String? ?? posCurrency;
+      await posSaveConfiguration();
       final rows = (data['orders'] as List? ?? []).map((e) => Map<String,dynamic>.from(e as Map)).toList();
       final restored = rows.map(Order.fromJson).toList();
       await PosOfflineStore.restoreOrders(restored.map((o) => o.toJson()).toList());
