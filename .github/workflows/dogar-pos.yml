@@ -32,7 +32,7 @@ jobs:
           sed -i 's/namespace = ".*"/namespace = "com.dogarfoods.pos"/' android/app/build.gradle.kts
           find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package .*/package com.dogarfoods.pos/' {} +
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos lib
+      - run: flutter analyze lib lib --no-fatal-infos lib
       - run: flutter build apk --release
       - run: flutter build web --release
       - uses: actions/upload-artifact@v4
