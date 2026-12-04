@@ -1360,14 +1360,32 @@ class _OwnerSetupWizardPageState extends State<OwnerSetupWizardPage> {
   ];
   int index = 0;
   bool busy = false;
+  static const _progressKey = 'dogar_pos_setup_wizard_step';
+  @override void initState() {
+    super.initState();
+    _loadProgress();
+  }
+  Future<void> _loadProgress() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getInt(_progressKey) ?? 0;
+    if (mounted) setState(() => index = saved.clamp(0, _steps.length - 1));
+  }
+  Future<void> _saveProgress(int value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_progressKey, value);
+  }
   Future<void> _next() async {
     if (index == _steps.length - 1) {
       setState(() => busy = true);
       await widget.onComplete();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_progressKey);
       if (mounted) Navigator.pop(context);
       return;
     }
-    setState(() => index++);
+    final nextIndex = index + 1;
+    await _saveProgress(nextIndex);
+    if (mounted) setState(() => index = nextIndex);
   }
   Future<void> _openCurrent() async {
     setState(() => busy = true);
@@ -1400,13 +1418,13 @@ class _OwnerSetupWizardPageState extends State<OwnerSetupWizardPage> {
         ])),
         const SizedBox(height: 18),
         Row(children: [
-          Expanded(child: OutlinedButton.icon(onPressed: index == 0 || busy ? null : () => setState(() => index--), icon: const Icon(Icons.arrow_back), label: const Text('Back'))),
+          Expanded(child: OutlinedButton.icon(onPressed: index == 0 || busy ? null : () async { final previous = index - 1; await _saveProgress(previous); if (mounted) setState(() => index = previous); }, icon: const Icon(Icons.arrow_back), label: const Text('Back'))),
           const SizedBox(width: 10),
           Expanded(child: FilledButton.icon(onPressed: busy ? null : _next, icon: Icon(index == _steps.length - 1 ? Icons.check : Icons.arrow_forward), label: Text(index == _steps.length - 1 ? 'Complete Setup' : 'Save & Continue'))),
         ]),
         if (step['optional'] == true && index < _steps.length - 1)
           Center(child: TextButton(onPressed: busy ? null : _next, child: const Text('Skip optional step'))),
-        Center(child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Baad mein — progress saved on this screen'))),
+        Center(child: TextButton(onPressed: () async { await _saveProgress(index); if (mounted) Navigator.pop(context); }, child: const Text('Baad mein — progress save karein'))),
       ]),
     );
   }
