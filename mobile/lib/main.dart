@@ -508,23 +508,40 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           alignment: Alignment.bottomLeft,
           child: Text('RESTAURANT\nCONTROL PANEL', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 22)),
         )),
+        _drawerHeading('DAILY OPERATIONS'),
+        _nav(Icons.home_outlined, 'Home', () => setState(() => tab = 0)),
         _nav(Icons.add_shopping_cart, 'New Order', newOrder),
-        _nav(Icons.point_of_sale, 'Sales & Cash Control', () => open(SalesCashControlPage(orders: activeBranchOrders, currency: currency))),
-        _nav(Icons.soup_kitchen, 'Kitchen & Orders', () => setState(() => tab = 2)),
+        _nav(Icons.receipt_long_outlined, 'Orders', () => setState(() => tab = 1)),
+        _nav(Icons.soup_kitchen, 'Kitchen', () => setState(() => tab = 2)),
+        _nav(Icons.table_restaurant, 'Tables', () => open(const HallsPage())),
         if (posCurrentCashier.startsWith('Owner')) ...[
+          _drawerHeading('RESTAURANT MANAGEMENT'),
+          _nav(Icons.settings, 'Restaurant Settings', () async {
+            final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
+              builder: (_) => PosSettingsPage(name: restaurant, currency: currency, address: posRestaurantAddress, phone: posRestaurantPhone, logoBase64: posRestaurantLogoBase64, displayText: posRestaurantDisplayText)));
+            if (v != null && mounted) {
+              setState(() { restaurant = v.name; currency = v.currency; posRestaurantName = v.name; posCurrency = v.currency; posRestaurantAddress = v.address; posRestaurantPhone = v.phone; posRestaurantLogoBase64 = v.logoBase64; posRestaurantDisplayText = v.displayText; });
+              await posSaveConfiguration();
+            }
+          }),
           _nav(Icons.store, 'Branches', () => open(BranchManagementPage(usedBranches: orders.map((o) => o.branch).toSet()))),
+          _nav(Icons.layers_outlined, 'Floors and Halls', () => open(const HallsPage())),
+          _nav(Icons.table_restaurant, 'Tables Management', () => open(const HallsPage())),
+          _nav(Icons.restaurant_menu, 'Menu and Categories', () => open(const MenuManagementPage())),
+          _nav(Icons.badge, 'Order Takers', () => open(const FloorStaffPage())),
           _nav(Icons.qr_code_2, 'QR Menu', () => open(const PosQrMenuPage())),
-          _nav(Icons.backup, 'Backup & Restore', () => open(BackupRestorePage(orders: orders, onRestored: (items) { setState(() { orders..clear()..addAll(items); next = (orders.map((o) => o.no).fold<int>(1000, (a,b) => a>b?a:b))+1; }); _persistLocalOrders(); }))),
-          _nav(Icons.table_restaurant, 'Halls & Tables', () => open(const HallsPage())),
-          _nav(Icons.restaurant_menu, 'Menu & Prices', () => open(const MenuManagementPage())),
-          _nav(Icons.badge, 'Floor Order Takers', () => open(const FloorStaffPage())),
+          _drawerHeading('ACCOUNTS AND REPORTS'),
+          _nav(Icons.point_of_sale, 'Cash', () => open(SalesCashControlPage(orders: activeBranchOrders, currency: currency))),
+          _nav(Icons.money_off, 'Expenses', () => open(SalesCashControlPage(orders: activeBranchOrders, currency: currency))),
+          _nav(Icons.today, 'Daily Sales', () => setState(() => tab = 4)),
+          _nav(Icons.inventory_2_outlined, 'Item Sales', () => setState(() => tab = 4)),
+          _nav(Icons.analytics_outlined, 'Reports', () => setState(() => tab = 4)),
+          _drawerHeading('HELP AND DATA SAFETY'),
+          _nav(Icons.menu_book_outlined, 'How to Use This App', () => open(const PosHowToUsePage())),
+          _nav(Icons.backup, 'Backup and Restore', () => open(BackupRestorePage(orders: orders, onRestored: (items) { setState(() { orders..clear()..addAll(items); next = (orders.map((o) => o.no).fold<int>(1000, (a,b) => a>b?a:b))+1; }); _persistLocalOrders(); }))),
+          _nav(Icons.folder_copy_outlined, 'Data Management', () => open(BackupRestorePage(orders: orders, onRestored: (items) { setState(() { orders..clear()..addAll(items); next = (orders.map((o) => o.no).fold<int>(1000, (a,b) => a>b?a:b))+1; }); _persistLocalOrders(); }))),
+          _nav(Icons.info_outline, 'About', () => showAboutDialog(context: context, applicationName: 'Dogar Foods POS', applicationVersion: '1.0.1', applicationLegalese: 'Offline restaurant POS')),
         ],
-        _nav(Icons.menu_book_outlined, 'How to Use This App', () => open(const PosHowToUsePage())),
-        _nav(Icons.settings, 'Restaurant Settings', () async {
-          final v = await Navigator.push<PosSettings>(context, MaterialPageRoute(
-            builder: (_) => PosSettingsPage(name: restaurant, currency: currency, address: posRestaurantAddress, phone: posRestaurantPhone, logoBase64: posRestaurantLogoBase64, displayText: posRestaurantDisplayText)));
-          if (v != null) { setState(() { restaurant = v.name; currency = v.currency; posRestaurantName = v.name; posCurrency = v.currency; posRestaurantAddress = v.address; posRestaurantPhone = v.phone; posRestaurantLogoBase64 = v.logoBase64; posRestaurantDisplayText = v.displayText; }); posSaveConfiguration(); }
-        }),
       ])),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 260),
@@ -566,6 +583,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Widget _drawerHeading(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 18, 12, 6),
+    child: Text(title, style: const TextStyle(fontSize: 11, letterSpacing: 1.1, fontWeight: FontWeight.w900, color: red)),
+  );
 
   Widget _nav(IconData icon, String title, VoidCallback action) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
