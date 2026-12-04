@@ -1122,6 +1122,12 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         'activeBranch': posActiveBranch,
         'hallsByBranch': posHallsByBranch,
         'tablesByBranch': posTablesByBranch,
+        'orderTakersByBranch': posOrderTakersByBranch,
+        'defaultHallByBranch': posDefaultHallByBranch,
+        'printerMode': posPrinterMode,
+        'billPrinter': posBillPrinter,
+        'kotPrinter': posKotPrinter,
+        'printerConnection': posPrinterConnection,
         'menu': posMenu,
         'menuCategories': posMenuCategories,
         'menuCategoryByItem': posMenuCategoryByItem,
@@ -1153,6 +1159,14 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       if (hallsData.isNotEmpty) { posHallsByBranch..clear()..addAll(hallsData.map((k,v)=>MapEntry(k.toString(),List<String>.from(v as List)))); }
       final tablesData = data['tablesByBranch'] as Map? ?? {};
       if (tablesData.isNotEmpty) { posTablesByBranch..clear()..addAll(tablesData.map((k,v)=>MapEntry(k.toString(),(v as Map).map((h,ts)=>MapEntry(h.toString(),List<String>.from(ts as List)))))); }
+      final takersData = data['orderTakersByBranch'] as Map? ?? {};
+      if (takersData.isNotEmpty) { posOrderTakersByBranch..clear()..addAll(takersData.map((k,v)=>MapEntry(k.toString(),(v as Map).map((h,ts)=>MapEntry(h.toString(),List<String>.from(ts as List)))))); }
+      final defaultsData = data['defaultHallByBranch'] as Map? ?? {};
+      if (defaultsData.isNotEmpty) { posDefaultHallByBranch..clear()..addAll(defaultsData.map((k,v)=>MapEntry(k.toString(),v.toString()))); }
+      posPrinterMode = data['printerMode'] as String? ?? posPrinterMode;
+      posBillPrinter = data['billPrinter'] as String? ?? posBillPrinter;
+      posKotPrinter = data['kotPrinter'] as String? ?? posKotPrinter;
+      posPrinterConnection = data['printerConnection'] as String? ?? posPrinterConnection;
       final categoryData = data['menuCategoryByItem'] as Map? ?? {};
       if (categoryData.isNotEmpty) { posMenuCategoryByItem..clear()..addAll(categoryData.map((k,v)=>MapEntry(k.toString(),v.toString()))); }
       final menuData = data['menu'] as Map? ?? {};
