@@ -333,7 +333,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   Future<void> _showFirstRunGuide() async {
     final prefs = await SharedPreferences.getInstance();
-    const seenKey = 'dogar_pos_first_run_guide_v2_local_owner';
+    const seenKey = 'dogar_pos_setup_wizard_v1_complete';
     if (prefs.getBool(seenKey) == true || !mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
