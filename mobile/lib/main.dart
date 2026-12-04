@@ -477,6 +477,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       posMenuCategories
         ..clear()
         ..addAll(List<String>.from(config['menuCategories'] as List? ?? posMenuCategories));
+      final categoryIcons = config['menuCategoryIcons'] as Map? ?? {};
+      posMenuCategoryIcons..clear()..addAll(categoryIcons.map((k,v)=>MapEntry(k.toString(),v.toString())));
+      for(final cat in posMenuCategories){posMenuCategoryIcons.putIfAbsent(cat,()=>posDefaultCategoryIcon(cat));}
       final prepData = config['menuPrepMinutes'] as Map? ?? {};
       posMenuPrepMinutes..clear()..addAll(prepData.map((k,v) => MapEntry(k.toString(), (v as num).toInt())));
       final staffData = config['staffProfiles'] as Map? ?? {};
@@ -1048,7 +1051,7 @@ class _NewOrderState extends State<NewOrder> {
           child: InkWell(borderRadius: BorderRadius.circular(17), onTap: () => setState(() => selectedCategory = cat), child: AnimatedContainer(
             duration: const Duration(milliseconds: 200), width: 112, padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: selectedCategory == cat ? red : Colors.white, borderRadius: BorderRadius.circular(17), border: Border.all(color: selectedCategory == cat ? red : red.withValues(alpha: .15)), boxShadow: selectedCategory == cat ? [BoxShadow(color: red.withValues(alpha: .18), blurRadius: 10, offset: const Offset(0,4))] : []),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(cat == 'All' ? Icons.grid_view_rounded : Icons.restaurant_menu, color: selectedCategory == cat ? Colors.white : red), const SizedBox(height: 6), Text(cat, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selectedCategory == cat ? Colors.white : Colors.black87))]),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(cat == 'All' ? Icons.grid_view_rounded : posCategoryIcon(posMenuCategoryIcons[cat]??posDefaultCategoryIcon(cat)), color: selectedCategory == cat ? Colors.white : red), const SizedBox(height: 6), Text(cat, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: selectedCategory == cat ? Colors.white : Colors.black87))]),
           )),
         ))),
       ])),
@@ -1763,6 +1766,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         'menu': posMenu,
         'menuCategories': posMenuCategories,
         'menuCategoryByItem': posMenuCategoryByItem,
+        'menuCategoryIcons': posMenuCategoryIcons,
         'restaurantName': posRestaurantName,
         'restaurantAddress': posRestaurantAddress,
         'restaurantPhone': posRestaurantPhone,
@@ -1806,6 +1810,9 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       final menuData = data['menu'] as Map? ?? {};
       if (menuData.isNotEmpty) { menu..clear()..addAll(menuData.map((k,v)=>MapEntry(k.toString(),(v as num).toDouble()))); }
       posMenuCategories..clear()..addAll(List<String>.from(data['menuCategories'] as List? ?? posMenuCategories));
+      final categoryIconsData = data['menuCategoryIcons'] as Map? ?? {};
+      posMenuCategoryIcons..clear()..addAll(categoryIconsData.map((k,v)=>MapEntry(k.toString(),v.toString())));
+      for(final cat in posMenuCategories){posMenuCategoryIcons.putIfAbsent(cat,()=>posDefaultCategoryIcon(cat));}
       posRestaurantName = data['restaurantName'] as String? ?? posRestaurantName;
       posRestaurantAddress = data['restaurantAddress'] as String? ?? posRestaurantAddress;
       posRestaurantPhone = data['restaurantPhone'] as String? ?? posRestaurantPhone;
