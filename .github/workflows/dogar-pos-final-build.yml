@@ -24,7 +24,7 @@ jobs:
       - name: Generate Android platform files
         working-directory: mobile
         run: flutter create --platforms=android --org com.dogarfoods --project-name dogar_pos .
-      - name: Set registered Firebase Android package ID
+      - name: Set Dogar POS Android package ID
         working-directory: mobile
         run: |
           sed -i 's/applicationId = ".*"/applicationId = "com.dogarfoods.pos"/' android/app/build.gradle.kts
