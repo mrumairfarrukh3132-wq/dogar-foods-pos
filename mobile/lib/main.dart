@@ -622,52 +622,127 @@ class _HomeState extends State<Home> {
   static const int criticalWarningMinutes = 5;
 
   Widget _liveTablesSection() {
-    final allTables = <MapEntry<String, String>>[];
-    for (final hall in halls) {
-      for (final table in (posTables[hall] ?? <String>[])) {
-        allTables.add(MapEntry(hall, table));
+    final activeOrders = activeBranchOrders.where((o) => !o.completed).toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    final bookedTables = <String, Order>{};
+    final otherKitchenOrders = <Order>[];
+    for (final order in activeOrders) {
+      if (order.type == 'Dine-in' && order.table.trim().isNotEmpty && order.table != '—') {
+        final key = '${order.hall}::${order.table}';
+        bookedTables.putIfAbsent(key, () => order);
+      } else {
+        otherKitchenOrders.add(order);
       }
     }
-    final activeOrders = activeBranchOrders.where((o) => !o.completed).toList();
-    final activeDineIn = activeOrders.where((o) => o.type == 'Dine-in').toList();
-    final late = activeOrders.where((o) => o.minutesLate >= lateWarningMinutes).toList();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const Expanded(child: Text('LIVE TABLES', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
-        if (late.isNotEmpty) Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: const Color(0xffffebee), borderRadius: BorderRadius.circular(20)), child: Text('${late.length} LATE', style: const TextStyle(color: red, fontWeight: FontWeight.w900, fontSize: 11))),
-      ]),
-      const SizedBox(height: 8),
-      if (late.isNotEmpty) ...late.map((o) {
-        final mins = o.minutesLate;
-        final critical = mins >= criticalWarningMinutes;
-        return Card(color: critical ? const Color(0xffffe5e5) : const Color(0xfffff4e5), child: ListTile(
-          dense: true, leading: Icon(Icons.warning_amber_rounded, color: critical ? Colors.red : Colors.deepOrange),
-          title: Text('Order #${o.no} • ${o.hall} / ${o.table}', style: const TextStyle(fontWeight: FontWeight.w900)),
-          subtitle: Text('${mins} min beyond expected ready time • ${critical ? 'URGENT — check kitchen' : 'Please check kitchen'}'),
-          trailing: const Icon(Icons.chevron_right),
+    final lateCount = activeOrders.where((o) => o.minutesLate >= lateWarningMinutes).length;
+    Color statusColor(Order o) => o.minutesLate >= criticalWarningMinutes
+        ? Colors.red : (o.minutesLate >= lateWarningMinutes ? Colors.deepOrange : const Color(0xff218653));
+    Widget orderCard(Order o, {bool tableCard = false}) {
+      final color = statusColor(o);
+      final mins = o.minutesLate;
+      return Material(
+        color: color.withValues(alpha: .07),
+        borderRadius: BorderRadius.circular(17),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(17),
           onTap: () => open(KitchenPage(orders: [o])),
-        ));
-      }),
-      if (allTables.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('No tables configured yet. Add halls and tables in Halls & Tables.')))
-      else SizedBox(height: 118, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: allTables.length, separatorBuilder: (_, __) => const SizedBox(width: 8), itemBuilder: (context, index) {
-        final entry = allTables[index];
-        final matching = activeDineIn.where((o) => o.hall == entry.key && o.table == entry.value).toList();
-        final occupied = matching.isNotEmpty;
-        final order = occupied ? matching.first : null;
-        final mins = order == null ? 0 : order.minutesLate;
-        final isLate = occupied && mins >= lateWarningMinutes;
-        final color = !occupied ? Colors.green : (isLate ? Colors.red : Colors.deepOrange);
-        return SizedBox(width: 132, child: Material(color: Colors.white, borderRadius: BorderRadius.circular(16), child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () { if (order != null) open(KitchenPage(orders: [order])); else newOrder(); }, child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.table_restaurant, color: color, size: 24), const SizedBox(height: 5),
-          Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
-          Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black54)),
-          const SizedBox(height: 3),
-          Text(!occupied ? 'AVAILABLE' : (isLate ? 'LATE • ${mins}m' : 'OCCUPIED' ), style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900)),
-        ])))));
-      })),
-      const SizedBox(height: 6),
-      const Text('Green: available • Orange: occupied • Red: late (1+ min). Tap a table to open its order or start a new one.', style: TextStyle(fontSize: 11, color: Colors.black54)),
-    ]);
+          child: Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: color.withValues(alpha: .45), width: 1.2),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(tableCard ? Icons.table_restaurant : Icons.receipt_long, color: color, size: 22),
+                const SizedBox(width: 7),
+                Expanded(child: Text(tableCard ? o.table : o.type.toUpperCase(),
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14))),
+                if (mins >= lateWarningMinutes) Icon(Icons.warning_amber_rounded, color: color, size: 20),
+              ]),
+              const SizedBox(height: 5),
+              Text(tableCard ? o.hall : 'KOT #${o.no}',
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Text('KOT #${o.no}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 3),
+              Text('${o.items.entries.map((e) => '${e.value}× ${e.key}').join(', ')}',
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: Colors.black87)),
+              const Spacer(),
+              Text(mins >= criticalWarningMinutes ? 'URGENT • ${mins}m LATE'
+                : (mins >= lateWarningMinutes ? '${mins}m LATE' : 'PREPARING • ${DateTime.now().difference(o.createdAt).inMinutes}m'),
+                style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900)),
+            ]),
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(23),
+        border: Border.all(color: const Color(0xFFE8E8E8)),
+        boxShadow: const [BoxShadow(color: Color(0x12000000), blurRadius: 14, offset: Offset(0, 5))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 38, height: 38,
+            decoration: BoxDecoration(color: red.withValues(alpha: .09), borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.restaurant, color: red)),
+          const SizedBox(width: 10),
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('LIVE FLOOR & KITCHEN', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+            Text('Booked tables • Active kitchen KOTs', style: TextStyle(fontSize: 10, color: Colors.black54)),
+          ])),
+          if (lateCount > 0) Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            decoration: BoxDecoration(color: const Color(0xffffebee), borderRadius: BorderRadius.circular(20)),
+            child: Text('$lateCount LATE', style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w900, fontSize: 10)),
+          ),
+        ]),
+        const SizedBox(height: 13),
+        if (activeOrders.isEmpty)
+          Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 25, horizontal: 12),
+            decoration: BoxDecoration(color: const Color(0xfff8f8f8), borderRadius: BorderRadius.circular(16)),
+            child: const Column(children: [
+              Icon(Icons.event_seat_outlined, color: Colors.black38, size: 32),
+              SizedBox(height: 7),
+              Text('No booked tables or active KOTs', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.black54)),
+              Text('New kitchen orders will appear here automatically', textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 10, color: Colors.black45)),
+            ]),
+          )
+        else ...[
+          if (bookedTables.isNotEmpty) ...[
+            const Text('BOOKED TABLES', style: TextStyle(fontSize: 11, letterSpacing: .7, fontWeight: FontWeight.w900, color: Colors.black54)),
+            const SizedBox(height: 8),
+            GridView.count(
+              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2, childAspectRatio: 1.28, mainAxisSpacing: 9, crossAxisSpacing: 9,
+              children: bookedTables.values.map((o) => orderCard(o, tableCard: true)).toList(),
+            ),
+          ],
+          if (otherKitchenOrders.isNotEmpty) ...[
+            if (bookedTables.isNotEmpty) const SizedBox(height: 14),
+            const Text('OTHER ACTIVE KOT ORDERS', style: TextStyle(fontSize: 11, letterSpacing: .7, fontWeight: FontWeight.w900, color: Colors.black54)),
+            const SizedBox(height: 8),
+            GridView.count(
+              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2, childAspectRatio: 1.28, mainAxisSpacing: 9, crossAxisSpacing: 9,
+              children: otherKitchenOrders.map((o) => orderCard(o)).toList(),
+            ),
+          ],
+        ],
+        const SizedBox(height: 9),
+        const Text('Tap any order card to open its kitchen KOT. Green: preparing • Orange: late • Red: urgent.',
+          style: TextStyle(fontSize: 10, color: Colors.black54)),
+      ]),
+    );
   }
 
   Widget _stat(String label, String value, IconData icon) => Container(
