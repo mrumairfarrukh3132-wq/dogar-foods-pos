@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'management.dart';
 import 'floor_accounts.dart';
 import 'offline_services.dart';
@@ -497,7 +498,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     final saved = await PosOfflineStore.loadOrders();
-    if (saved.isEmpty) { setState(() { restaurant = posRestaurantName; currency = posCurrency; }); _dataLoaded = true; return; }
+    if (saved.isEmpty) { setState(() { restaurant = posRestaurantName; currency = posCurrency; }); _dataLoaded = true; _showFirstRunGuide(); return; }
     final restored = saved.map(Order.fromJson).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     setState(() {
@@ -510,6 +511,47 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     });
     await PosOfflineStore.syncPending();
     _dataLoaded = true;
+    _showFirstRunGuide();
+  }
+
+  Future<void> _showFirstRunGuide() async {
+    final prefs = await SharedPreferences.getInstance();
+    final userId = FirebaseAuth.instance.currentUser?.uid ?? 'unknown';
+    final seenKey = 'dogar_pos_first_run_guide_v1_$userId';
+    if (prefs.getBool(seenKey) == true || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final action = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Restaurant POS mein khush aamdeed!'),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const [
+              Text('Pehli dafa istemal se pehle Owner ye setup isi tarteeb se mukammal kare:'),
+              SizedBox(height: 12),
+              _FirstRunStep(number: '1', title: 'Restaurant Settings', detail: 'Naam, logo, address, phone aur currency set karein.'),
+              _FirstRunStep(number: '2', title: 'Branches aur Tables', detail: 'Branch, floor/hall aur har hall ki tables banayein.'),
+              _FirstRunStep(number: '3', title: 'Menu & Prices', detail: 'Categories, items, prices aur kitchen preparation time add karein.'),
+              _FirstRunStep(number: '4', title: 'Staff Setup', detail: 'Floor cashier accounts aur order takers ki table assignments set karein.'),
+              _FirstRunStep(number: '5', title: 'Practice', detail: 'Staff ke saath aik test order, KOT aur final bill ka flow check karein.'),
+              _FirstRunStep(number: '6', title: 'Daily Control', detail: 'Sales, cash entries, reports aur regular backup check karein.'),
+              SizedBox(height: 10),
+              Text('Zaroori: Login ke liye internet/Firebase chahiye. Thermal printer aur cloud sync abhi mukammal working nahi hain.', style: TextStyle(color: Colors.red, fontSize: 12, height: 1.4)),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, 'skip'), child: const Text('Baad mein')),
+            OutlinedButton(onPressed: () => Navigator.pop(dialogContext, 'guide'), child: const Text('Mukammal Guide')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, 'start'), child: const Text('App Shuru Karein')),
+          ],
+        ),
+      );
+      if (action != null) await prefs.setBool(seenKey, true);
+      if (action == 'guide' && mounted) open(const PosHowToUsePage());
+    });
   }
 
   Future<void> _cancelOrder(Order order) async {
@@ -1428,6 +1470,24 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
   }
 }
 
+class _FirstRunStep extends StatelessWidget {
+  const _FirstRunStep({required this.number, required this.title, required this.detail});
+  final String number, title, detail;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      CircleAvatar(radius: 13, backgroundColor: red.withValues(alpha: .10), child: Text(number, style: const TextStyle(color: red, fontWeight: FontWeight.w900, fontSize: 12))),
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 2),
+        Text(detail, style: const TextStyle(fontSize: 12, height: 1.35, color: Colors.black54)),
+      ])),
+    ]),
+  );
+}
+
 class PosHowToUsePage extends StatelessWidget {
   const PosHowToUsePage({super.key});
 
@@ -1520,6 +1580,47 @@ class PosHowToUsePage extends StatelessWidget {
       'Is liye pehli dafa login aur staff account authorization ke liye internet zaroorat par sakta hai. Har feature ko mukammal offline samajh kar rely na karein.',
       'Thermal printer ke liye print preview aur actual printer connection alag cheezein hain. Printer driver/connectivity verify kiye baghair print ko successful na samjhein.',
       'Agar data ya login ka masla ho to bar bar app data clear/uninstall na karein. Pehle backup aur Owner se rabta karein.'
+    ]},
+    {'icon': Icons.checklist, 'title': '15. Pehli dafa Owner Setup — Mukammal Tarteeb', 'steps': [
+      'Sab se pehle Restaurant Settings mein restaurant ka naam, bill display text, address, phone aur currency verify karein.',
+      'Branches banayein. Har branch ke andar halls/floors aur unke tables mukammal karein. Live orders hon to branch/floor rename ya delete karne se pehle backup lein.',
+      'Menu categories banayein, phir har item ka sahi naam, price, category aur preparation time enter karein. Prices ko printed/menu price list se milayein.',
+      'Har floor ke liye cashier login banayein. Order takers ke naam add karke unko sirf unki zimmedari wali tables assign karein.',
+      'Kitchen staff ko Kitchen tab aur KOT process samjhayein. Yaad rahe: is version mein kitchen ke liye alag login/role-based account abhi nahi hai.',
+      'Go-live se pehle aik designated test table par sample order banayein, KOT bhejein, kitchen se complete karwayein aur final bill/report verify karein. Test order ko cancellation reason Training Test ke sath cancel karein.',
+      'Setup ke baad backup export karein aur file ko phone se alag safe jagah par copy karein.'
+    ]},
+    {'icon': Icons.wb_sunny_outlined, 'title': '16. Rozana Shift Shuru Karne ka Tareeqa', 'steps': [
+      'Phone/device par internet check karein aur authorized account se sign in karein.',
+      'Restaurant Settings aur active branch ka naam verify karein. Cashier apna assigned floor confirm kare.',
+      'Halls, tables aur order taker assignments check karein. Agar kisi table ka assignment ghalat ho to Owner se durust karwayein.',
+      'Menu ke prices aur unavailable items staff ko bata dein. Kitchen preparation time ko realistic rakhein.',
+      'Sales & Cash Control mein opening cash sirf tab enter karein jab aaj ke cash drawer ki actual counting ho chuki ho.',
+      'Purane pending orders aur Kitchen KOT check karein. Naye customer ka order lene se pehle purana pending kaam clear karein.'
+    ]},
+    {'icon': Icons.groups_outlined, 'title': '17. Har Staff ka Kaam aur Zimmedari', 'steps': [
+      'Owner: Restaurant settings, branches, halls/tables, menu, cashier accounts, order takers, backup aur reports manage karta hai.',
+      'Floor Cashier: Apne login se sign in karta hai aur assigned floor par orders enter/manage karta hai. Account access aur floor assignment Owner set karta hai.',
+      'Order Taker: Customer ka order aur table details cashier ko deta hai. App mein order taker ka naam/table assignment record hota hai; order taker ka alag login is version mein nahi.',
+      'Kitchen Staff: Kitchen tab mein KOT, item details aur preparation timer dekhta hai; tayyar order ko Complete karta hai. Kitchen ka separate login abhi available nahi.',
+      'Har staff sirf apne role ka kaam kare. Discount, cancellation, settings ya backup ka faisla Owner/authorized manager ki ijazat se ho.'
+    ]},
+    {'icon': Icons.nightlight_outlined, 'title': '18. Shift Khatam Karne aur Closing ka Tareeqa', 'steps': [
+      'Naye orders lena rokne se pehle Owner/Manager se closing time confirm karein.',
+      'Orders tab mein har running order check karein. Kitchen tab mein pending KOT aur late orders clear karwayein.',
+      'Har table ka final bill banane se pehle us table ke tamam active orders, items, quantities, discount aur total verify karein.',
+      'Reports tab mein daily sales aur item sales dekhein. Cancelled orders aur discounts ki wajah bhi review karein.',
+      'Cash drawer ko physically count karein aur Sales & Cash Control ki entries se milayein. Ye app abhi complete audited cash-closing/reconciliation system nahi hai.',
+      'Owner backup export kare. Backup file ka naam/date check kare aur usay phone se alag safe jagah par rakhe. App uninstall ya app data clear karne se pehle backup lazmi hai.'
+    ]},
+    {'icon': Icons.build_circle_outlined, 'title': '19. Aam Masail aur Unka Hal', 'steps': [
+      'Login nahi hota: Internet check karein, email/username aur password verify karein. Account Owner ne Firebase mein create/authorize kiya hona chahiye.',
+      'Cashier ko access nahi milta: Owner se us floor ka cashier account aur isi device ki POS access list verify karwayein.',
+      'Table ya order taker nazar nahi aata: Active branch, selected floor aur table assignment check karein.',
+      'Menu item missing hai: Menu & Prices mein category aur item save status check karein; phir New Order screen dobara kholein.',
+      'Printer se chit nahi nikalti: Is build mein printer settings sirf configuration/preview hain; physical Bluetooth/Wi-Fi/USB printing driver abhi connected nahi.',
+      'Doosre phone par data nazar nahi aata: Cloud sync abhi disabled hai. Local data isi device par hai; backup export/import ke baghair multi-device data share nahi hota.',
+      'Masla hal na ho to app data clear/uninstall na karein. Pehle backup banayein aur Owner se help lein.'
     ]},
   ];
 
