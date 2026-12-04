@@ -33,8 +33,6 @@ Map<String, List<String>> get floorOrderTakers => posOrderTakers;
 final Map<String, double> menu = posMenu;
 
 // Cash control prototype data; persistent cloud storage is not connected yet.
-double posOpeningCash = 0;
-final List<Map<String, dynamic>> posCashExpenses = [];
 
 
 class Order {
