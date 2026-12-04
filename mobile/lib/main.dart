@@ -1944,6 +1944,11 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     if (yes != true) return;
     setState(() => busy = true);
     try {
+      // Preserve a verified copy of current data before replacing anything.
+      await PosOfflineStore.createAutomaticBackup({
+        ...await PosOfflineStore.loadConfiguration(),
+        'orders': widget.orders.map((o) => o.toJson()).toList(),
+      });
       final data = await PosOfflineStore.importBackup(localPath: localPath);
       if (data == null) return;
       final branches = List<String>.from(data['branches'] as List? ?? []);
