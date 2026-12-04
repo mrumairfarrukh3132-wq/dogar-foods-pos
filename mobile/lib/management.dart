@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 const posRed=Color(0xFFC62828);
 
 // Cashier-specific hall defaults (local prototype; persistence/auth will be connected later).
@@ -181,4 +182,49 @@ class _BranchManagementPageState extends State<BranchManagementPage>{
  Future<void> _edit([String? old]) async {final c=TextEditingController(text:old??'');final v=await showDialog<String>(context:context,builder:(d)=>AlertDialog(title:Text(old==null?'Add Branch':'Rename Branch'),content:TextField(controller:c,decoration:const InputDecoration(labelText:'Branch name')),actions:[TextButton(onPressed:()=>Navigator.pop(d),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,c.text.trim()),child:const Text('Save'))]));c.dispose();if(v!=null&&v.isNotEmpty&&!posBranches.contains(v))setState((){if(old==null){posBranches.add(v);posHallsByBranch[v]=['Ground Floor','Basement Hall','Rooftop','1st Floor','2nd Floor','Outdoor Seating'];posTablesByBranch[v]={for(final h in posHallsByBranch[v]!) h:List.generate(30,(i)=>'Table ${i+1}')};posOrderTakersByBranch[v]={for(final h in posHallsByBranch[v]!) h:<String>[]};posDefaultHallByBranch[v]='Ground Floor';}else{final i=posBranches.indexOf(old);if(i>=0){posBranches[i]=v;posHallsByBranch[v]=posHallsByBranch.remove(old)??<String>[];posTablesByBranch[v]=posTablesByBranch.remove(old)??<String,List<String>>{};posOrderTakersByBranch[v]=posOrderTakersByBranch.remove(old)??<String,List<String>>{};posDefaultHallByBranch[v]=posDefaultHallByBranch.remove(old)??'';if(posActiveBranch==old)posActiveBranch=v;}}});}
  void _remove(String b){if(posBranches.length<2)return;setState((){posBranches.remove(b);posHallsByBranch.remove(b);posTablesByBranch.remove(b);posOrderTakersByBranch.remove(b);posDefaultHallByBranch.remove(b);if(posActiveBranch==b)posActiveBranch=posBranches.first;});}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Branches')),floatingActionButton:FloatingActionButton(onPressed:()=>_edit(),backgroundColor:posRed,child:const Icon(Icons.add)),body:ListView(children:posBranches.map((b)=>ListTile(leading:Icon(Icons.store,color:b==posActiveBranch?Colors.green:posRed),title:Text(b),subtitle:Text(b==posActiveBranch?'Active branch':'Tap to make active'),onTap:()=>setState(()=>posActiveBranch=b),trailing:Wrap(children:[IconButton(onPressed:()=>_edit(b),icon:const Icon(Icons.edit_outlined)),IconButton(onPressed:()=>_remove(b),icon:const Icon(Icons.delete_outline))]))).toList()));
+}
+
+
+class PosQrMenuPage extends StatefulWidget {
+  const PosQrMenuPage({super.key});
+  @override State<PosQrMenuPage> createState() => _PosQrMenuPageState();
+}
+class _PosQrMenuPageState extends State<PosQrMenuPage> {
+  late String branch = posActiveBranch;
+  String get menuUrl => Uri.https(
+    'www.dogarfoodsandsajji.com', '/menu',
+    {'branch': branch},
+  ).toString();
+  @override Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Customer QR Menu')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('BRANCH QR CODE', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        value: branch,
+        decoration: const InputDecoration(labelText: 'Branch'),
+        items: posBranches.map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
+        onChanged: (v) => setState(() => branch = v ?? branch),
+      ),
+      const SizedBox(height: 18),
+      Center(child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+        child: QrImageView(data: menuUrl, version: QrVersions.auto, size: 250),
+      )),
+      const SizedBox(height: 12),
+      SelectableText(menuUrl, textAlign: TextAlign.center),
+      const SizedBox(height: 12),
+      const Card(child: Padding(padding: EdgeInsets.all(14), child: Text(
+        'Important: QR code branch-specific menu URL banata hai. Customer menu ko live dikhane ke liye www.dogarfoodsandsajji.com par /menu page aur hosting mein is route ko publish karna zaroori hai. Is waqt QR generator app mein add hai; website menu page aur online ordering abhi deploy nahi huay.',
+        style: TextStyle(fontSize: 13),
+      ))),
+      const Text('CURRENT MENU PREVIEW', style: TextStyle(fontWeight: FontWeight.w900)),
+      ...posMenuCategories.map((cat) => ExpansionTile(
+        title: Text(cat),
+        children: posMenu.entries.where((e) => (posMenuCategoryByItem[e.key] ?? 'Other') == cat)
+          .map((e) => ListTile(title: Text(e.key), trailing: Text('${posCurrency} ${e.value.toStringAsFixed(0)}'))).toList(),
+      )),
+    ]),
+  );
 }
