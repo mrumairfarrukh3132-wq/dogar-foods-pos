@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'offline_services.dart';
@@ -30,6 +32,7 @@ String posRestaurantName='My Restaurant';
 String posRestaurantAddress='';
 String posRestaurantPhone='';
 String posRestaurantLogoBase64='';
+String posRestaurantDisplayText='Restaurant Dashboard';
 String posCurrency='PKR';
 final List<String> posBranches=['Main Branch'];
 String posActiveBranch='Main Branch';
@@ -51,7 +54,7 @@ String get posDefaultHall {
 Future<void> posSaveConfiguration() async {
   await PosOfflineStore.saveConfiguration({
     'restaurantName': posRestaurantName, 'restaurantAddress': posRestaurantAddress,
-    'restaurantPhone': posRestaurantPhone, 'restaurantLogoBase64': posRestaurantLogoBase64, 'currency': posCurrency,
+    'restaurantPhone': posRestaurantPhone, 'restaurantLogoBase64': posRestaurantLogoBase64, 'restaurantDisplayText': posRestaurantDisplayText, 'currency': posCurrency,
     'branches': posBranches, 'activeBranch': posActiveBranch,
     'hallsByBranch': posHallsByBranch, 'tablesByBranch': posTablesByBranch,
     'orderTakersByBranch': posOrderTakersByBranch,
@@ -179,21 +182,31 @@ class _PrinterRoutingPageState extends State<PrinterRoutingPage> {
   );
 }
 
-class PosSettings{const PosSettings(this.name,this.currency,this.address,this.phone);final String name,currency,address,phone;}
-class PosSettingsPage extends StatefulWidget{const PosSettingsPage({super.key,required this.name,required this.currency,required this.address,required this.phone});final String name,currency,address,phone;@override State<PosSettingsPage> createState()=>_PosSettingsPageState();}
+class PosSettings{const PosSettings(this.name,this.currency,this.address,this.phone,this.logoBase64,this.displayText);final String name,currency,address,phone,logoBase64,displayText;}
+class PosSettingsPage extends StatefulWidget{const PosSettingsPage({super.key,required this.name,required this.currency,required this.address,required this.phone,required this.logoBase64,required this.displayText});final String name,currency,address,phone,logoBase64,displayText;@override State<PosSettingsPage> createState()=>_PosSettingsPageState();}
 class _PosSettingsPageState extends State<PosSettingsPage>{
- late final name=TextEditingController(text:widget.name),address=TextEditingController(text:widget.address),phone=TextEditingController(text:widget.phone);
- late String currency=widget.currency;
+ late final name=TextEditingController(text:widget.name),address=TextEditingController(text:widget.address),phone=TextEditingController(text:widget.phone),displayText=TextEditingController(text:widget.displayText);
+ late String currency=widget.currency,logoBase64=widget.logoBase64;
  final currencies=<String>['PKR','USD','EUR','GBP','AED','SAR','QAR','KWD','BHD','OMR','INR','BDT','CNY','JPY','TRY','CAD','AUD','NZD','CHF','SGD','MYR','IDR','THB','LKR','NPR','AFN','RUB','ZAR','NGN','KES','EGP','BRL','MXN','KRW'];
- @override void dispose(){name.dispose();address.dispose();phone.dispose();super.dispose();}
+ @override void dispose(){name.dispose();address.dispose();phone.dispose();displayText.dispose();super.dispose();}
+ Future<void> _pickLogo() async {final picked=await FilePicker.platform.pickFiles(type:FileType.image,withData:true,allowMultiple:false);if(picked==null||picked.files.isEmpty)return;final bytes=picked.files.single.bytes;if(bytes!=null&&bytes.isNotEmpty)setState(()=>logoBase64=base64Encode(bytes));}
  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Restaurant Settings')),body:ListView(padding:const EdgeInsets.all(16),children:[
+ const Text('RESTAURANT BRANDING',style:TextStyle(fontWeight:FontWeight.w900)),
+ Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16)),child:Column(children:[
+ Container(width:86,height:86,padding:const EdgeInsets.all(5),child:logoBase64.isEmpty?const Icon(Icons.restaurant,color:posRed,size:48):Image.memory(base64Decode(logoBase64),fit:BoxFit.contain)),
+ Text(displayText.text.isEmpty?'Restaurant Dashboard':displayText.text,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:17)),
+ OutlinedButton.icon(onPressed:_pickLogo,icon:const Icon(Icons.photo_library_outlined),label:Text(logoBase64.isEmpty?'Upload Restaurant Logo':'Change Restaurant Logo')),
+ if(logoBase64.isNotEmpty)TextButton.icon(onPressed:()=>setState(()=>logoBase64=''),icon:const Icon(Icons.delete_outline),label:const Text('Remove Logo')),
+ ])),
+ TextField(controller:displayText,decoration:const InputDecoration(labelText:'Text shown beside logo'),onChanged:(_)=>setState((){})),
+ const SizedBox(height:16),
  TextField(controller:name,decoration:const InputDecoration(labelText:'Restaurant name')),
  TextField(controller:address,decoration:const InputDecoration(labelText:'Restaurant address')),
  TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'Phone number')),
  DropdownButtonFormField<String>(initialValue:currency,items:currencies.map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>currency=v??currency),decoration:const InputDecoration(labelText:'Currency')),
  const SizedBox(height:16),const Text('DEFAULT HALL / FLOOR',style:TextStyle(fontWeight:FontWeight.w900)),
  DropdownButtonFormField<String>(initialValue:posHalls.contains(posDefaultHall)?posDefaultHall:null,items:posHalls.map((h)=>DropdownMenuItem(value:h,child:Text(h))).toList(),onChanged:(v){if(v!=null)setState(()=>posDefaultHallByBranch[posActiveBranch]=v);},decoration:const InputDecoration(labelText:'New orders will open on this hall')),
- const SizedBox(height:12),FilledButton(onPressed:()=>Navigator.pop(c,PosSettings(name.text.trim(),currency,address.text.trim(),phone.text.trim())),child:const Text('Save Settings')),
+ const SizedBox(height:12),FilledButton(onPressed:()=>Navigator.pop(c,PosSettings(name.text.trim(),currency,address.text.trim(),phone.text.trim(),logoBase64,displayText.text.trim().isEmpty?'Restaurant Dashboard':displayText.text.trim())),child:const Text('Save Settings')),
  ListTile(leading:const Icon(Icons.print,color:posRed),title:const Text('Printer setup'),subtitle:const Text('Bill aur KOT ke liye separate ya single printer'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push(c,MaterialPageRoute(builder:(_)=>const PrinterRoutingPage()))),
  const ListTile(leading:Icon(Icons.cloud_sync,color:posRed),title:Text('Cloud & Offline Sync'),subtitle:Text('Firebase and local database integration pending'))
  ]));
