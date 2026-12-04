@@ -1982,10 +1982,12 @@ class _SalesCashControlPageState extends State<SalesCashControlPage> {
   double get expectedCash => posOpeningCash + todaySales - todayExpenses;
 
   Future<void> _saveCashState() async {
+    // Read every branch's saved orders; this screen only displays the active branch.
     await posSaveConfiguration();
+    final allOrders = await PosOfflineStore.loadOrders();
     await PosOfflineStore.createAutomaticBackup({
       ...await PosOfflineStore.loadConfiguration(),
-      'orders': widget.orders.map((o) => o.toJson()).toList(),
+      'orders': allOrders,
     });
   }
 
