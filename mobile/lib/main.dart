@@ -1395,8 +1395,8 @@ class PosHowToUsePage extends StatelessWidget {
       'Customer ko QR dene se pehle apne phone par scan karke link test karein. Public menu link/deployment available hona zaroori hai.'
     ]},
     {'icon': Icons.wifi_off, 'title': '14. Internet aur Printer ke hawale se zaroori baat', 'steps': [
-      'App ka bohat sa local order/configuration data device par save hota hai, lekin login aur kuch account functions Firebase/internet par depend kar sakte hain.',
-      'Is liye pehli dafa login aur staff account authorization ke liye internet zaroorat par sakta hai. Har feature ko mukammal offline samajh kar rely na karein.',
+      'Restaurant settings, menu, staff, orders aur reports ka data isi device par locally save hota hai. Normal POS operation ke liye internet login ki zaroorat nahi.',
+      'App ko offline chalane ke liye Wi-Fi ya mobile data on karna zaroori nahi. Phone ki storage space aur app permissions ka khayal rakhein.',
       'Thermal printer ke liye print preview aur actual printer connection alag cheezein hain. Printer driver/connectivity verify kiye baghair print ko successful na samjhein.',
       'Agar data ya login ka masla ho to bar bar app data clear/uninstall na karein. Pehle backup aur Owner se rabta karein.'
     ]},
@@ -1404,7 +1404,7 @@ class PosHowToUsePage extends StatelessWidget {
       'Sab se pehle Restaurant Settings mein restaurant ka naam, bill display text, address, phone aur currency verify karein.',
       'Branches banayein. Har branch ke andar halls/floors aur unke tables mukammal karein. Live orders hon to branch/floor rename ya delete karne se pehle backup lein.',
       'Menu categories banayein, phir har item ka sahi naam, price, category aur preparation time enter karein. Prices ko printed/menu price list se milayein.',
-      'Har floor ke liye cashier login banayein. Order takers ke naam add karke unko sirf unki zimmedari wali tables assign karein.',
+      'Staff & Roles mein staff ke naam aur roles add karein. Floor Order Takers mein har order taker ko uski tables assign karein; kisi staff login/password ki zaroorat nahi.',
       'Kitchen staff ko Kitchen tab aur KOT process samjhayein. Yaad rahe: is version mein kitchen ke liye alag login/role-based account abhi nahi hai.',
       'Go-live se pehle aik designated test table par sample order banayein, KOT bhejein, kitchen se complete karwayein aur final bill/report verify karein. Test order ko cancellation reason Training Test ke sath cancel karein.',
       'Setup ke baad backup export karein aur file ko phone se alag safe jagah par copy karein.'
@@ -1419,7 +1419,7 @@ class PosHowToUsePage extends StatelessWidget {
     ]},
     {'icon': Icons.groups_outlined, 'title': '17. Har Staff ka Kaam aur Zimmedari', 'steps': [
       'Owner: Restaurant settings, branches, halls/tables, menu, cashier accounts, order takers, backup aur reports manage karta hai.',
-      'Floor Cashier: Apne login se sign in karta hai aur assigned floor par orders enter/manage karta hai. Account access aur floor assignment Owner set karta hai.',
+      'Owner: App seedha kholta hai aur restaurant, staff, tables, orders, reports aur backups manage karta hai. Staff ke liye alag login nahi.',
       'Order Taker: Customer ka order aur table details cashier ko deta hai. App mein order taker ka naam/table assignment record hota hai; order taker ka alag login is version mein nahi.',
       'Kitchen Staff: Kitchen tab mein KOT, item details aur preparation timer dekhta hai; tayyar order ko Complete karta hai. Kitchen ka separate login abhi available nahi.',
       'Har staff sirf apne role ka kaam kare. Discount, cancellation, settings ya backup ka faisla Owner/authorized manager ki ijazat se ho.'
@@ -1433,7 +1433,7 @@ class PosHowToUsePage extends StatelessWidget {
       'Owner backup export kare. Backup file ka naam/date check kare aur usay phone se alag safe jagah par rakhe. App uninstall ya app data clear karne se pehle backup lazmi hai.'
     ]},
     {'icon': Icons.build_circle_outlined, 'title': '19. Aam Masail aur Unka Hal', 'steps': [
-      'Login nahi hota: Internet check karein, email/username aur password verify karein. Account Owner ne Firebase mein create/authorize kiya hona chahiye.',
+      'App data load nahi hota: App ko dobara kholein, phone storage space check karein aur Backup & Restore mein latest backup ki date dekhein.',
       'Cashier ko access nahi milta: Owner se us floor ka cashier account aur isi device ki POS access list verify karwayein.',
       'Table ya order taker nazar nahi aata: Active branch, selected floor aur table assignment check karein.',
       'Menu item missing hai: Menu & Prices mein category aur item save status check karein; phir New Order screen dobara kholein.',
@@ -1882,6 +1882,17 @@ class BackupRestorePage extends StatefulWidget {
 }
 class _BackupRestorePageState extends State<BackupRestorePage> {
   bool busy = false;
+  List<Map<String, dynamic>> backups = [];
+  String folderPath = '';
+
+  @override void initState() { super.initState(); _refreshBackups(); }
+
+  Future<void> _refreshBackups() async {
+    final summary = await PosOfflineStore.localStorageSummary();
+    final items = await PosOfflineStore.listAutomaticBackups();
+    if (!mounted) return;
+    setState(() { folderPath = summary['folder'] as String? ?? ''; backups = items; });
+  }
   Future<void> _backup() async {
     setState(() => busy = true);
     try {
@@ -1909,11 +1920,12 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
         'currency': posCurrency,
       });
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(saved ? 'Backup file save ho gayi.' : 'Backup save cancel kar di gayi.')));
+      await _refreshBackups();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Backup nahi ban saka: $e')));
     } finally { if (mounted) setState(() => busy = false); }
   }
-  Future<void> _restore() async {
+  Future<void> _restore([String? localPath]) async {
     final yes = await showDialog<bool>(context: context, builder: (d) => AlertDialog(
       title: const Text('Restore backup?'),
       content: const Text('Restore karne se is device ke current orders replace ho jayenge. Pehle current backup export kar lein.'),
@@ -1922,7 +1934,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
     if (yes != true) return;
     setState(() => busy = true);
     try {
-      final data = await PosOfflineStore.importBackup();
+      final data = await PosOfflineStore.importBackup(localPath: localPath);
       if (data == null) return;
       final branches = List<String>.from(data['branches'] as List? ?? []);
       if (branches.isNotEmpty) { posBranches..clear()..addAll(branches); }
@@ -1962,6 +1974,7 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       final restored = rows.map(Order.fromJson).toList();
       await PosOfflineStore.restoreOrders(restored.map((o) => o.toJson()).toList());
       widget.onRestored(restored);
+      await _refreshBackups();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${restored.length} orders restore ho gaye.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Restore fail: $e')));
@@ -1970,13 +1983,27 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Backup & Restore')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      Card(child: ListTile(leading: const Icon(Icons.storage, color: red), title: const Text('Local offline orders'), subtitle: Text('${widget.orders.length} orders saved in this app session/device store.'))),
+      Card(child: ListTile(leading: const Icon(Icons.storage, color: red), title: const Text('Local offline storage'), subtitle: Text('${widget.orders.length} orders • ${backups.length} automatic backups'))),
+      Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('DOGAR POS FOLDER', style: TextStyle(fontWeight: FontWeight.w900)),
+        const SizedBox(height: 6), SelectableText(folderPath, style: const TextStyle(fontSize: 12)),
+        const SizedBox(height: 6), Text('Automatic backups: ${backups.length} (latest 30 are retained)', style: const TextStyle(fontSize: 12)),
+      ]))),
+      const Padding(padding: EdgeInsets.only(top: 8, bottom: 4), child: Text('AUTOMATIC LOCAL BACKUPS', style: TextStyle(fontWeight: FontWeight.w900))),
+      if (backups.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('Abhi automatic backup nahi bana. Data save hone ke baad backup yahan nazar aayega.'))),
+      ...backups.map((item) => Card(child: ListTile(
+        leading: const Icon(Icons.backup_outlined, color: red),
+        title: Text(item['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Text('${item['modified']} • ${((item['size'] as int) / 1024).toStringAsFixed(1)} KB'),
+        trailing: IconButton(tooltip: 'Restore this backup', icon: const Icon(Icons.restore), onPressed: busy ? null : () => _restore(item['path'] as String)),
+      ))),
       const SizedBox(height: 12),
       FilledButton.icon(onPressed: busy ? null : _backup, icon: const Icon(Icons.backup), label: const Text('Export Backup JSON')),
       const SizedBox(height: 10),
-      OutlinedButton.icon(onPressed: busy ? null : _restore, icon: const Icon(Icons.restore), label: const Text('Restore from Backup')),
+      OutlinedButton.icon(onPressed: busy ? null : () => _restore(), icon: const Icon(Icons.folder_open), label: const Text('Import Backup from Phone')),
+      TextButton.icon(onPressed: busy ? null : _refreshBackups, icon: const Icon(Icons.refresh), label: const Text('Refresh Backup List')),
       if (busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
-      const Padding(padding: EdgeInsets.only(top: 16), child: Text('Note: Is version mein backup user ke phone/files mein export hota hai. Automatic scheduled cloud backup abhi configure nahi; cloud sync ke liye Dogar ka dedicated Firebase project aur secure Firestore rules lazmi hain.', style: TextStyle(color: Colors.black54))),
+      const Padding(padding: EdgeInsets.only(top: 16), child: Text('Automatic local backups device ke Dogar POS/Backups folder mein bante hain. App active ho to data save hone ke baad regular backup hota hai. Phone reset, uninstall ya device damage se bachne ke liye kabhi kabhi backup ko alag folder/device mein export bhi karein.', style: TextStyle(color: Colors.black54))),
     ]),
   );
 }
