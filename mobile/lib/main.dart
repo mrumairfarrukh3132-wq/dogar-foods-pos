@@ -107,7 +107,7 @@ class DogarApp extends StatelessWidget {
   final Object? firebaseError;
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Dogar Foods & Sajji POS',
+    title: 'Restaurant POS',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       useMaterial3: true,
@@ -327,7 +327,7 @@ class _LoginPageState extends State<LoginPage> {
           const SizedBox(height: 24),
           const Icon(Icons.restaurant, color: Colors.white, size: 58),
           const SizedBox(height: 10),
-          const Text('DOGAR FOODS & SAJJI', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1)),
+          const Text('RESTAURANT POS', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1)),
           const SizedBox(height: 5),
           const Text('POINT OF SALE', style: TextStyle(color: Colors.white70, letterSpacing: 2, fontWeight: FontWeight.bold)),
           const SizedBox(height: 34),
@@ -370,6 +370,7 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   final orders = <Order>[];
   Timer? syncTimer;
+  Timer? dashboardTimer;
   int next = 1001, tab = 0;
   String currency = posCurrency, restaurant = posRestaurantName;
   List<Order> get activeBranchOrders => orders.where((o) => o.branch == posActiveBranch).toList();
@@ -382,11 +383,15 @@ class _HomeState extends State<Home> {
     syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       PosOfflineStore.syncPending();
     });
+    dashboardTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     syncTimer?.cancel();
+    dashboardTimer?.cancel();
     super.dispose();
   }
 
@@ -577,7 +582,9 @@ class _HomeState extends State<Home> {
       const SizedBox(width: 10),
       Expanded(child: _stat('TOTAL SALES', '$currency ${sales.toStringAsFixed(0)}', Icons.payments)),
     ]),
-    const SizedBox(height: 22),
+    const SizedBox(height: 18),
+    _liveTablesSection(),
+    const SizedBox(height: 20),
     const Text('QUICK ACTIONS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
     const SizedBox(height: 10),
     GridView.count(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), crossAxisCount: 2, childAspectRatio: 1.42, mainAxisSpacing: 10, crossAxisSpacing: 10, children: [
@@ -592,6 +599,57 @@ class _HomeState extends State<Home> {
     ListTile(leading: const Icon(Icons.restaurant_menu, color: red), title: const Text('Menu & Prices'), trailing: const Icon(Icons.chevron_right), onTap: () => open(const MenuManagementPage())),
     ListTile(leading: const Icon(Icons.groups, color: red), title: const Text('Staff & Roles'), trailing: const Icon(Icons.chevron_right), onTap: () => open(const StaffManagementPage())),
   ]);
+
+  static const int lateWarningMinutes = 10;
+  static const int criticalWarningMinutes = 15;
+
+  Widget _liveTablesSection() {
+    final allTables = <MapEntry<String, String>>[];
+    for (final hall in halls) {
+      for (final table in (posTables[hall] ?? <String>[])) {
+        allTables.add(MapEntry(hall, table));
+      }
+    }
+    final activeDineIn = activeBranchOrders.where((o) => !o.completed && o.type == 'Dine-in').toList();
+    final late = activeDineIn.where((o) => DateTime.now().difference(o.createdAt).inMinutes >= lateWarningMinutes).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Expanded(child: Text('LIVE TABLES', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+        if (late.isNotEmpty) Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: const Color(0xffffebee), borderRadius: BorderRadius.circular(20)), child: Text('${late.length} LATE', style: const TextStyle(color: red, fontWeight: FontWeight.w900, fontSize: 11))),
+      ]),
+      const SizedBox(height: 8),
+      if (late.isNotEmpty) ...late.map((o) {
+        final mins = DateTime.now().difference(o.createdAt).inMinutes;
+        final critical = mins >= criticalWarningMinutes;
+        return Card(color: critical ? const Color(0xffffe5e5) : const Color(0xfffff4e5), child: ListTile(
+          dense: true, leading: Icon(Icons.warning_amber_rounded, color: critical ? Colors.red : Colors.deepOrange),
+          title: Text('Order #${o.no} • ${o.hall} / ${o.table}', style: const TextStyle(fontWeight: FontWeight.w900)),
+          subtitle: Text('${mins} minutes elapsed • ${critical ? 'URGENT — check kitchen' : 'Order is getting late'}'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => open(KitchenPage(orders: [o])),
+        ));
+      }),
+      if (allTables.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('No tables configured yet. Add halls and tables in Halls & Tables.')))
+      else SizedBox(height: 118, child: ListView.separated(scrollDirection: Axis.horizontal, itemCount: allTables.length, separatorBuilder: (_, __) => const SizedBox(width: 8), itemBuilder: (context, index) {
+        final entry = allTables[index];
+        final matching = activeDineIn.where((o) => o.hall == entry.key && o.table == entry.value).toList();
+        final occupied = matching.isNotEmpty;
+        final order = occupied ? matching.first : null;
+        final mins = order == null ? 0 : DateTime.now().difference(order.createdAt).inMinutes;
+        final isLate = occupied && mins >= lateWarningMinutes;
+        final color = !occupied ? Colors.green : (isLate ? Colors.red : Colors.deepOrange);
+        return SizedBox(width: 132, child: Material(color: Colors.white, borderRadius: BorderRadius.circular(16), child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () { if (order != null) open(KitchenPage(orders: [order])); else newOrder(); }, child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.table_restaurant, color: color, size: 24), const SizedBox(height: 5),
+          Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900)),
+          Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black54)),
+          const SizedBox(height: 3),
+          Text(!occupied ? 'AVAILABLE' : (isLate ? 'LATE • ${mins}m' : 'OCCUPIED • ${mins}m'), style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900)),
+        ]))));
+      })),
+      const SizedBox(height: 6),
+      const Text('Green: available • Orange: occupied • Red: late (10+ min). Tap a table to open its order or start a new one.', style: TextStyle(fontSize: 11, color: Colors.black54)),
+    ]);
+  }
 
   Widget _stat(String label, String value, IconData icon) => Container(
     padding: const EdgeInsets.all(15),
