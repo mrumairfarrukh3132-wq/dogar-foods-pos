@@ -444,6 +444,16 @@ class _HomeState extends State<Home> {
       posOrderTakersByBranch
         ..clear()
         ..addAll(takersData.map((k,v) => MapEntry(k.toString(), (v as Map).map((h,ts) => MapEntry(h.toString(), List<String>.from(ts as List))))));
+      final assignmentsData = config['orderTakerTablesByBranch'] as Map? ?? {};
+      posOrderTakerTablesByBranch
+        ..clear()
+        ..addAll(assignmentsData.map((branch, hallsData) => MapEntry(
+          branch.toString(),
+          (hallsData as Map).map((hall, takers) => MapEntry(
+            hall.toString(),
+            (takers as Map).map((taker, tables) => MapEntry(taker.toString(), List<String>.from(tables as List))),
+          )),
+        )));
       final defaults = config['defaultHallByBranch'] as Map? ?? {};
       posDefaultHallByBranch
         ..clear()
@@ -526,17 +536,18 @@ class _HomeState extends State<Home> {
   }
 
   void open(Widget page) async { await Navigator.push(context, MaterialPageRoute(builder: (_) => page)); if (mounted) setState(() {}); }
-  void newOrder() => open(NewOrder(no: next, currency: currency, onSave: (o) {
-    Order? running;
-    for (final current in orders) {
-      if (o.type == 'Dine-in' && !current.completed && !current.cancelled && current.type == o.type && current.branch.trim().toLowerCase() == o.branch.trim().toLowerCase() && current.hall.trim().toLowerCase() == o.hall.trim().toLowerCase() && current.table.trim().toLowerCase() == o.table.trim().toLowerCase() && current.served.trim().toLowerCase() == o.served.trim().toLowerCase()) { running = current; break; }
+  void newOrder() => open(NewOrder(no: next, currency: currency, activeOrders: activeBranchOrders, onSave: (o) {
+    if (o.type == 'Dine-in') {
+      final occupied = orders.any((current) =>
+        !current.completed && !current.cancelled && current.type == 'Dine-in' &&
+        current.branch.trim().toLowerCase() == o.branch.trim().toLowerCase() &&
+        current.hall.trim().toLowerCase() == o.hall.trim().toLowerCase() &&
+        current.table.trim().toLowerCase() == o.table.trim().toLowerCase());
+      if (occupied) return null;
     }
-    setState(() {
-      if (running != null) { running.mergeItems(o); }
-      else { orders.insert(0, o); next++; }
-    });
+    setState(() { orders.insert(0, o); next++; });
     _persistLocalOrders();
-    return running ?? o;
+    return o;
   }));
 
   @override
@@ -838,15 +849,22 @@ class _HomeState extends State<Home> {
 }
 
 class NewOrder extends StatefulWidget {
-  const NewOrder({super.key, required this.no, required this.currency, required this.onSave});
+  const NewOrder({super.key, required this.no, required this.currency, required this.activeOrders, required this.onSave});
   final int no;
   final String currency;
-  final Order Function(Order) onSave;
+  final List<Order> activeOrders;
+  final Order? Function(Order) onSave;
   @override State<NewOrder> createState() => _NewOrderState();
 }
 
 class _NewOrderState extends State<NewOrder> {
-  String type = 'Dine-in', hall = posCashierDefaultHall, table = (posTables[posCashierDefaultHall]?.isNotEmpty ?? false) ? posTables[posCashierDefaultHall]!.first : '', served = '';
+  String type = 'Dine-in', hall = posCashierDefaultHall, table = '', served = '';
+  List<String> get _hallOrderTakers => floorOrderTakers[hall] ?? <String>[];
+  List<String> get _assignedTables => posOrderTakerTablesByBranch[posActiveBranch]?[hall]?[served] ?? <String>[];
+  List<String> get _availableTables => _assignedTables.where((t) => !widget.activeOrders.any((o) =>
+    o.type == 'Dine-in' && !o.completed && !o.cancelled &&
+    o.hall.trim().toLowerCase() == hall.trim().toLowerCase() &&
+    o.table.trim().toLowerCase() == t.trim().toLowerCase())).toList();
   final discount = TextEditingController(text: '0');
   final discountGivenBy = TextEditingController(text: 'Owner');
   final discountFor = TextEditingController();
@@ -874,6 +892,48 @@ class _NewOrderState extends State<NewOrder> {
       ),
     );
 
+  Future<void> _addOrderTaker() async {
+    final name = TextEditingController();
+    final selected = <String>{};
+    final hallTables = posTables[hall] ?? <String>[];
+    final created = await showDialog<bool>(context: context, builder: (dialogContext) =>
+      StatefulBuilder(builder: (dialogContext, setDialogState) => AlertDialog(
+        title: Text('Add Order Taker — $hall'),
+        content: SizedBox(width: 360, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Order taker name')),
+            const SizedBox(height: 12),
+            const Align(alignment: Alignment.centerLeft, child: Text('Assign tables', style: TextStyle(fontWeight: FontWeight.w800))),
+            ...hallTables.map((t) => CheckboxListTile(
+              dense: true, contentPadding: EdgeInsets.zero, title: Text(t),
+              value: selected.contains(t),
+              onChanged: (v) => setDialogState(() { if (v == true) selected.add(t); else selected.remove(t); }),
+            )),
+          ],
+        ))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () {
+            if (name.text.trim().isEmpty || selected.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Name aur kam az kam aik table select karein.')));
+              return;
+            }
+            Navigator.pop(dialogContext, true);
+          }, child: const Text('Add')),
+        ],
+      )));
+    if (created == true && mounted) {
+      final n = name.text.trim();
+      final branchAssignments = posOrderTakerTablesByBranch.putIfAbsent(posActiveBranch, () => {});
+      final hallAssignments = branchAssignments.putIfAbsent(hall, () => {});
+      if (!floorOrderTakers[hall]!.contains(n)) floorOrderTakers[hall]!.add(n);
+      hallAssignments[n] = selected.toList();
+      setState(() { served = n; table = _availableTables.isNotEmpty ? _availableTables.first : ''; });
+      await posSaveConfiguration();
+    }
+    name.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('New Order #${widget.no}', style: const TextStyle(fontWeight: FontWeight.w900))),
@@ -881,12 +941,25 @@ class _NewOrderState extends State<NewOrder> {
       _selector('Order Type', type, ['Dine-in', 'Takeaway', 'Delivery', 'Online'], (v) => setState(() => type = v ?? type), Icons.storefront),
       AnimatedSwitcher(duration: const Duration(milliseconds: 240), child: type == 'Dine-in'
         ? Column(key: const ValueKey('dine'), children: [
-            if (posStaffProfiles[posCurrentCashier]?['canChangeHall'] == true) _selector('Hall / Floor', hall, halls, (v) => setState(() { hall = v ?? hall; final ts = posTables[hall] ?? <String>[]; table = ts.isNotEmpty ? ts.first : ''; final staff = floorOrderTakers[hall] ?? <String>[]; served = staff.isNotEmpty ? staff.first : ''; }), Icons.apartment) else ListTile(leading: const Icon(Icons.apartment, color: red), title: const Text('Assigned Hall / Floor'), subtitle: Text(hall)),
-            _selector('Table', table, posTables[hall] ?? <String>[], (v) => setState(() => table = v ?? table), Icons.table_restaurant),
+            if (posStaffProfiles[posCurrentCashier]?['canChangeHall'] == true) _selector('Hall / Floor', hall, halls, (v) => setState(() { hall = v ?? hall; final staff = floorOrderTakers[hall] ?? <String>[]; served = staff.isNotEmpty ? staff.first : ''; table = ''; }), Icons.apartment) else ListTile(leading: const Icon(Icons.apartment, color: red), title: const Text('Assigned Hall / Floor'), subtitle: Text(hall)),
+            Row(children: [
+              Expanded(child: _selector('Order Taker', served, _hallOrderTakers, (v) => setState(() { served = v ?? ''; table = ''; }), Icons.badge_outlined)),
+              const SizedBox(width: 8),
+              Padding(padding: const EdgeInsets.only(bottom: 12), child: IconButton.filledTonal(
+                tooltip: 'Add Order Taker and assign tables', onPressed: _addOrderTaker,
+                icon: const Icon(Icons.person_add_alt_1, color: red))),
+            ]),
+            _selector('Available Table', table, _availableTables, (v) => setState(() => table = v ?? ''), Icons.table_restaurant),
+            if (served.isNotEmpty && _assignedTables.isEmpty) const Align(alignment: Alignment.centerLeft, child: Text('Is Order Taker ko tables assign nahi huay. Floor Order Takers page se tables assign karein.', style: TextStyle(color: red))),
+            if (served.isNotEmpty && _assignedTables.isNotEmpty && _availableTables.isEmpty) const Align(alignment: Alignment.centerLeft, child: Text('Is Order Taker ke tamam assigned tables occupied hain.', style: TextStyle(color: red))),
           ])
         : const SizedBox.shrink(key: ValueKey('other'))),
-      _selector('Order Taker — ${type == 'Dine-in' ? hall : 'All Floors'}', served, (type == 'Dine-in' ? floorOrderTakers[hall]! : floorOrderTakers.values.expand((x) => x).toSet().toList()).toList(), (v) => setState(() => served = v ?? ''), Icons.badge_outlined),
-      if (type == 'Dine-in' && floorOrderTakers[hall]!.isEmpty) const Text('Pehle Drawer → Floor Order Takers mein is floor ka staff add karein.', style: TextStyle(color: red)),
+      if (type != 'Dine-in') Row(children: [
+        Expanded(child: _selector('Order Taker — All Floors', served, floorOrderTakers.values.expand((x) => x).toSet().toList(), (v) => setState(() => served = v ?? ''), Icons.badge_outlined)),
+        const SizedBox(width: 8),
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: IconButton.filledTonal(onPressed: _addOrderTaker, icon: const Icon(Icons.person_add_alt_1, color: red))),
+      ]),
+      if (type == 'Dine-in' && _hallOrderTakers.isEmpty) const Text('Order Taker add karne ke liye + button dabayein aur tables assign karein.', style: TextStyle(color: red)),
       const SizedBox(height: 20),
       const Text('SELECT MENU ITEMS', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
       const SizedBox(height: 10),
@@ -964,6 +1037,10 @@ class _NewOrderState extends State<NewOrder> {
           final order = Order(widget.no, type, posActiveBranch, type == 'Dine-in' ? hall : '—', type == 'Dine-in' ? table : '—',
             served.trim(), Map.of(cart), subtotal, d, discountGivenBy.text.trim(), discountFor.text.trim(), discountReason.text.trim(), total, widget.currency, expectedMinutes: estimatedMinutes);
           final savedOrder = widget.onSave(order);
+          if (savedOrder == null) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ERROR: Is table par pehle se active order mojood hai. Pehle purana order complete ya cancel karein.')));
+            return;
+          }
           Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => KitchenTicketPage(order: savedOrder)));
         },
         icon: const Icon(Icons.soup_kitchen), label: const Text('SEND ORDER TO KITCHEN • KOT', style: TextStyle(fontWeight: FontWeight.w900)),
