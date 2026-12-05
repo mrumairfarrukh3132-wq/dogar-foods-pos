@@ -84,7 +84,7 @@ class BluetoothRelayService : Service() {
                     sockets.add(connected)
                     updateServiceNotification("Next floor connected")
                     readLoop(connected)
-                    while (running && connected.isConnected && !connected.isClosed) {
+                    while (running && connected.isConnected) {
                         Thread.sleep(1000)
                     }
                 } catch (_: Exception) {
