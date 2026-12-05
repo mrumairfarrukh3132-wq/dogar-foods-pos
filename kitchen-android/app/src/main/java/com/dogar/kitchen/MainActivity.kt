@@ -3,29 +3,58 @@ package com.dogar.kitchen
 import android.Manifest
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.*
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var mac: EditText
+    private lateinit var kotList: LinearLayout
     private val role = BuildConfig.APP_ROLE
+    private var receiverRegistered = false
+    private val kotReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val raw = intent?.getStringExtra("payload") ?: return
+            try {
+                val root = JSONObject(raw)
+                val order = root.optJSONObject("order") ?: return
+                val no = order.optInt("no")
+                val items = order.optJSONObject("items")
+                val lines = if (items == null) "" else items.keys().asSequence().map { key -> "${items.optInt(key)} × $key" }.joinToString("\n")
+                runOnUiThread {
+                    val card = TextView(this@MainActivity).apply {
+                        text = "KOT #$no\n${order.optString("type")} • ${order.optString("hall")} • Table ${order.optString("table")}\nOrder Taker: ${order.optString("served")}\n$lines"
+                        textSize = 17f
+                        setPadding(18,18,18,18)
+                        setBackgroundColor(0xFFFFF3E0.toInt())
+                    }
+                    kotList.addView(card, 0)
+                    kotList.addView(TextView(this@MainActivity).apply { text = " "; textSize = 8f }, 1)
+                    status.text = "New KOT #$no received"
+                }
+            } catch (_: Exception) { }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24,24,24,24)
+            setPadding(20,20,20,16)
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        root.addView(TextView(this).apply { text = if (role == "KITCHEN") "DOGAR KITCHEN" else "DOGAR RELAY"; textSize = 26f; gravity = Gravity.CENTER; setPadding(0,0,0,12) })
+        root.addView(TextView(this).apply { text = if (role == "KITCHEN") "DOGAR KITCHEN" else "DOGAR RELAY"; textSize = 26f; gravity = Gravity.CENTER; setPadding(0,0,0,10) })
         root.addView(TextView(this).apply { text = "Offline Bluetooth KOT Network"; textSize = 15f; gravity = Gravity.CENTER })
-        mac = EditText(this).apply { hint = "Next floor phone Bluetooth MAC (optional)"; textSize = 14f }
-        root.addView(mac)
+        mac = EditText(this).apply { hint = "Next floor paired phone MAC (relay only)"; textSize = 14f }
+        if (role == "RELAY") root.addView(mac)
         val start = Button(this).apply { text = if (role == "KITCHEN") "Start Kitchen Receiver" else "Start Relay" }
         start.setOnClickListener {
             if (!hasPermissions()) { requestNeededPermissions(); return@setOnClickListener }
@@ -38,27 +67,45 @@ class MainActivity : Activity() {
             }
             val i = Intent(this, BluetoothRelayService::class.java).apply {
                 putExtra("role", role)
-                putExtra("target_mac", mac.text.toString().trim())
+                putExtra("target_mac", if (role == "RELAY") mac.text.toString().trim() else "")
             }
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
-            status.text = "Service start request bhej di gayi: $role"
+            status.text = "Receiver start ho raha hai • Bluetooth ON rakhein"
         }
         root.addView(start)
+        status = TextView(this).apply { text = "Bluetooth service abhi start nahi hui"; textSize = 14f; setPadding(0,12,0,12) }
+        root.addView(status)
         if (role == "KITCHEN") {
-            root.addView(TextView(this).apply {
-                text = "Kitchen KOT dashboard aur POS status integration abhi build aur field-test ka hissa hain. Is version ko final operational kitchen app na samjhein."
-                textSize = 14f; setPadding(0,18,0,0)
-            })
+            root.addView(TextView(this).apply { text = "RECEIVED KOT ORDERS"; textSize = 18f; setPadding(0,8,0,8) })
+            val scroll = ScrollView(this)
+            kotList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            scroll.addView(kotList)
+            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
             root.addView(TextView(this).apply {
-                text = "Is phone ko relay ke taur par chalane ke liye Bluetooth pairing aur aglay floor ke phone ka MAC address configure karein."
-                textSize = 14f; setPadding(0,18,0,0)
+                text = "Relay phone: paired next-floor phone ka MAC address likhein. Is phone ko hamesha power aur Bluetooth ON ke sath rakhein."
+                textSize = 13f; setPadding(0,12,0,0)
             })
         }
-        status = TextView(this).apply { text = "Bluetooth service abhi start nahi hui"; textSize = 15f; setPadding(0,18,0,0) }
-        root.addView(status)
         setContentView(root)
         if (!hasPermissions()) requestNeededPermissions()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (role == "KITCHEN" && !receiverRegistered) {
+            val filter = IntentFilter(BluetoothRelayService.ACTION_KOT_RECEIVED)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(kotReceiver, filter, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(kotReceiver, filter)
+            receiverRegistered = true
+        }
+    }
+
+    override fun onPause() {
+        if (receiverRegistered) {
+            unregisterReceiver(kotReceiver)
+            receiverRegistered = false
+        }
+        super.onPause()
     }
 
     private fun hasPermissions(): Boolean {
