@@ -1,4 +1,4 @@
-name: Build Dogar Kitchen Bluetooth App
+name: Build Dogar Kitchen and Relay APKs
 on:
   workflow_dispatch:
   push:
@@ -19,12 +19,18 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
+      - name: Build both APKs
+        run: gradle --no-daemon --stacktrace :app:assembleRelayDebug :app:assembleKitchenDebug
         working-directory: kitchen-android
       - uses: actions/upload-artifact@v4
         with:
-          name: Dogar-Kitchen-Bluetooth-Test-APK
-          path: kitchen-android/app/build/outputs/apk/debug/app-debug.apk
+          name: Dogar-Relay-APK
+          path: kitchen-android/app/build/outputs/apk/relay/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dogar-Kitchen-APK
+          path: kitchen-android/app/build/outputs/apk/kitchen/debug/*.apk
           if-no-files-found: error
           retention-days: 14
