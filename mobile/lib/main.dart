@@ -23,7 +23,7 @@ final Map<String, double> menu = posMenu;
 
 
 class Order {
-  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.kotSent = false, DateTime? kotSentAt, this.cancelled = false, this.cancelReason = '', DateTime? cancelledAt, DateTime? completedAt, this.syncStatus = 'pending', this.expectedMinutes = 10}) : createdAt = createdAt ?? DateTime.now(), kotSentAt = kotSentAt, completedAt = completedAt, cancelledAt = cancelledAt;
+  Order(this.no, this.type, this.branch, this.hall, this.table, this.served, this.items, this.subtotal, this.discount, this.discountGivenBy, this.discountFor, this.discountReason, this.total, this.currency, {DateTime? createdAt, this.completed = false, this.kotSent = false, DateTime? kotSentAt, this.cancelled = false, this.cancelReason = '', DateTime? cancelledAt, DateTime? completedAt, this.syncStatus = 'pending', this.expectedMinutes = 10, this.kitchenStatus = 'Sent'}) : createdAt = createdAt ?? DateTime.now(), kotSentAt = kotSentAt, completedAt = completedAt, cancelledAt = cancelledAt;
   factory Order.fromJson(Map<String, dynamic> json) => Order(
     (json['no'] as num).toInt(), json['type'] as String? ?? 'Dine-in',
     json['branch'] as String? ?? 'Main Branch', json['hall'] as String? ?? '—',
@@ -43,6 +43,7 @@ class Order {
     cancelledAt: DateTime.tryParse(json['cancelledAt']?.toString() ?? ''),
     syncStatus: json['syncStatus'] as String? ?? 'pending',
     expectedMinutes: (json['expectedMinutes'] as num? ?? 10).toInt(),
+    kitchenStatus: json['kitchenStatus'] as String? ?? 'Sent',
   );
   Map<String, dynamic> toJson() => {
     'localId': base64Url.encode(utf8.encode('${branch}:${no}:${createdAt.microsecondsSinceEpoch}')).replaceAll('=', ''), 'no': no, 'type': type, 'branch': branch,
@@ -50,7 +51,7 @@ class Order {
     'subtotal': subtotal, 'discount': discount, 'discountGivenBy': discountGivenBy,
     'discountFor': discountFor, 'discountReason': discountReason, 'total': total,
     'currency': currency, 'createdAt': createdAt.toIso8601String(),
-    'completed': completed, 'kotSent': kotSent, 'kotSentAt': kotSentAt?.toIso8601String(), 'completedAt': completedAt?.toIso8601String(), 'cancelled': cancelled, 'cancelReason': cancelReason, 'cancelledAt': cancelledAt?.toIso8601String(), 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes,
+    'completed': completed, 'kotSent': kotSent, 'kotSentAt': kotSentAt?.toIso8601String(), 'completedAt': completedAt?.toIso8601String(), 'cancelled': cancelled, 'cancelReason': cancelReason, 'cancelledAt': cancelledAt?.toIso8601String(), 'syncStatus': syncStatus, 'expectedMinutes': expectedMinutes, 'kitchenStatus': kitchenStatus,
   };
   final int no;
   final String type, branch, hall, table, served, currency;
@@ -64,6 +65,7 @@ class Order {
   DateTime? kotSentAt, completedAt, cancelledAt;
   String syncStatus;
   int expectedMinutes;
+  String kitchenStatus;
   int get minutesLate => (DateTime.now().difference(kotSentAt ?? createdAt).inMinutes - expectedMinutes).clamp(0, 100000);
   void mergeItems(Order newer) {
     syncStatus = 'pending';
@@ -191,6 +193,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   Timer? automaticBackupTimer;
   Timer? dashboardTimer;
   Timer? alertBeepTimer;
+  StreamSubscription<Map<String, dynamic>>? _kitchenStatusSubscription;
   bool _dataLoaded = false, _savingData = false, _backupFailureShown = false;
   int next = 1001, tab = 0;
   String currency = posCurrency, restaurant = posRestaurantName;
@@ -201,6 +204,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _kitchenStatusSubscription = DogarBluetoothKot.statusUpdates.listen(_handleKitchenStatus, onError: (error) => debugPrint('Kitchen status stream error: $error'));
     _restoreLocalOrders();
     syncTimer = Timer.periodic(const Duration(seconds: 5), (_) { if (_dataLoaded) _saveEverything(); });
     automaticBackupTimer = Timer.periodic(const Duration(seconds: 10), (_) { if (_dataLoaded) _createAutomaticBackup(); });
@@ -234,6 +238,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     automaticBackupTimer?.cancel();
     dashboardTimer?.cancel();
     alertBeepTimer?.cancel();
+    _kitchenStatusSubscription?.cancel();
     super.dispose();
   }
 
@@ -403,6 +408,20 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
   }
 
+  void _handleKitchenStatus(Map<String, dynamic> update) {
+    final id = update['orderId']?.toString() ?? '';
+    final status = update['status']?.toString() ?? '';
+    if (id.isEmpty || status.isEmpty) return;
+    final order = orders.where((o) => o.toJson()['localId'] == id).firstOrNull;
+    if (order == null || order.kitchenStatus == status) return;
+    setState(() { order.kitchenStatus = status; });
+    _persistLocalOrders();
+    if (mounted) {
+      SystemSound.play(SystemSoundType.alert);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kitchen update: Order #${order.no} — $status')));
+    }
+  }
+
   Future<void> _sendKotBluetooth(Order order) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -435,7 +454,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       }
       await DogarBluetoothKot.sendKot(mac: mac, order: order.toJson());
       if (!mounted) return;
-      setState(() { order.kotSent = true; order.kotSentAt = DateTime.now(); });
+      setState(() { order.kotSent = true; order.kotSentAt = DateTime.now(); order.kitchenStatus = 'Sent'; });
       await _persistLocalOrders();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('KOT #${order.no} Bluetooth se Kitchen ko bhej diya gaya.')),
@@ -1322,6 +1341,7 @@ class _KitchenPageState extends State<KitchenPage> with SingleTickerProviderStat
       ]),
       const SizedBox(height: 5),
       Text('Floor: ${o.hall} • Table: ${o.table} • Order Taker: ${o.served}'),
+      if (!pending) Padding(padding: const EdgeInsets.only(top: 5), child: Text('Kitchen Status: ${o.kitchenStatus}', style: const TextStyle(color: red, fontWeight: FontWeight.w800))),
       Text(pending ? 'Pending for ${DateTime.now().difference(o.createdAt).inMinutes} min • Ready target ${o.expectedMinutes} min' : 'Kitchen time: ${DateTime.now().difference(o.kotSentAt ?? o.createdAt).inMinutes} min • Ready target ${o.expectedMinutes} min • ${o.minutesLate} min late'),
       const Divider(),
       ...o.items.entries.map((e) => Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('${e.value} × ${e.key}'))),
