@@ -36,7 +36,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventName).setStreamHandler(object : EventChannel.StreamHandler {
-            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { eventSink = events }
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { eventSink = events; flushPendingStatuses() }
             override fun onCancel(arguments: Any?) { eventSink = null }
         })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
@@ -107,7 +107,16 @@ class MainActivity : FlutterActivity() {
                                 "updatedAt" to json.optString("updatedAt"),
                                 "note" to json.optString("note")
                             )
-                            runOnUiThread { eventSink?.success(data) }
+                            val saved = JSONObject().apply {
+                                put("orderId", data["orderId"])
+                                put("orderNo", data["orderNo"])
+                                put("status", data["status"])
+                                put("updatedAt", data["updatedAt"])
+                                put("note", data["note"])
+                            }.toString()
+                            getSharedPreferences("dogar_kot_status_queue", MODE_PRIVATE).edit()
+                                .putString(data["orderId"].toString(), saved).apply()
+                            runOnUiThread { flushPendingStatuses() }
                         }
                     } catch (_: Exception) {}
                 }
@@ -116,6 +125,26 @@ class MainActivity : FlutterActivity() {
                 synchronized(socketLock) {
                     if (liveSocket === socket) { liveSocket = null; liveMac = null }
                 }
+            }
+        }
+    }
+
+    private fun flushPendingStatuses() {
+        val sink = eventSink ?: return
+        val prefs = getSharedPreferences("dogar_kot_status_queue", MODE_PRIVATE)
+        prefs.all.forEach { (key, value) ->
+            if (value is String) {
+                try {
+                    val json = JSONObject(value)
+                    sink.success(mapOf(
+                        "orderId" to json.optString("orderId"),
+                        "orderNo" to json.optInt("orderNo"),
+                        "status" to json.optString("status"),
+                        "updatedAt" to json.optString("updatedAt"),
+                        "note" to json.optString("note")
+                    ))
+                    prefs.edit().remove(key).apply()
+                } catch (_: Exception) {}
             }
         }
     }
