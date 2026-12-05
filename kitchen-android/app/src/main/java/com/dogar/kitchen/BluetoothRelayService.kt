@@ -77,16 +77,15 @@ class BluetoothRelayService : Service() {
             while (running) {
                 var socket: BluetoothSocket? = null
                 try {
-                    val device = adapter?.getRemoteDevice(mac)
-                    socket = device?.createRfcommSocketToServiceRecord(SERVICE_UUID)
-                    socket?.connect()
-                    if (socket != null) {
-                        sockets.add(socket)
-                        updateServiceNotification("Next floor connected")
-                        readLoop(socket)
-                        while (running && socket.isConnected && !socket.isClosed) {
-                            Thread.sleep(1000)
-                        }
+                    val device = adapter?.getRemoteDevice(mac) ?: throw IllegalStateException("Bluetooth device unavailable")
+                    val connected = device.createRfcommSocketToServiceRecord(SERVICE_UUID)
+                    socket = connected
+                    connected.connect()
+                    sockets.add(connected)
+                    updateServiceNotification("Next floor connected")
+                    readLoop(connected)
+                    while (running && connected.isConnected && !connected.isClosed) {
+                        Thread.sleep(1000)
                     }
                 } catch (_: Exception) {
                     updateServiceNotification("Next floor reconnecting; check Bluetooth pairing")
