@@ -8,13 +8,22 @@ import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.util.UUID
 import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.dogarfoods.pos/bluetooth_kot"
+    private val eventName = "com.dogarfoods.pos/bluetooth_kot_events"
     private val serviceUuid = UUID.fromString("7f4a1000-5c2b-4d8a-9c10-6e5b8d7a1000")
+    @Volatile private var liveSocket: BluetoothSocket? = null
+    @Volatile private var liveMac: String? = null
+    @Volatile private var eventSink: EventChannel.EventSink? = null
+    private val socketLock = Any()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +35,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventName).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { eventSink = events }
+            override fun onCancel(arguments: Any?) { eventSink = null }
+        })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "pairedDevices" -> {
@@ -35,8 +48,7 @@ class MainActivity : FlutterActivity() {
                         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                             result.error("NO_PERMISSION", "Bluetooth permission allow karein aur dobara try karein", null); return@setMethodCallHandler
                         }
-                        val devices = adapter.bondedDevices.map { mapOf("name" to (it.name ?: "Bluetooth device"), "address" to it.address) }
-                        result.success(devices)
+                        result.success(adapter.bondedDevices.map { mapOf("name" to (it.name ?: "Bluetooth device"), "address" to it.address) })
                     } catch (e: Exception) { result.error("PAIRED_DEVICES_FAILED", e.message, null) }
                 }
                 "sendKot" -> {
@@ -47,19 +59,27 @@ class MainActivity : FlutterActivity() {
                         result.error("NO_PERMISSION", "Bluetooth Connect permission allow karein", null); return@setMethodCallHandler
                     }
                     thread(name = "dogar-pos-kot-send") {
-                        var socket: BluetoothSocket? = null
                         try {
                             val adapter = BluetoothAdapter.getDefaultAdapter() ?: throw IllegalStateException("Bluetooth unavailable")
                             if (!adapter.isEnabled) throw IllegalStateException("Bluetooth ON karein")
-                            socket = adapter.getRemoteDevice(mac).createRfcommSocketToServiceRecord(serviceUuid)
-                            adapter.cancelDiscovery()
-                            socket.connect()
+                            val socket = synchronized(socketLock) {
+                                var current = liveSocket
+                                if (current == null || !current.isConnected || liveMac != mac) {
+                                    try { current?.close() } catch (_: Exception) {}
+                                    current = adapter.getRemoteDevice(mac).createRfcommSocketToServiceRecord(serviceUuid)
+                                    adapter.cancelDiscovery()
+                                    current.connect()
+                                    liveSocket = current
+                                    liveMac = mac
+                                    listenForKitchenStatus(current)
+                                }
+                                current
+                            }
                             socket.outputStream.write((payload + "\n").toByteArray(Charsets.UTF_8))
                             socket.outputStream.flush()
-                            socket.close()
                             runOnUiThread { result.success(true) }
                         } catch (e: Exception) {
-                            try { socket?.close() } catch (_: Exception) {}
+                            synchronized(socketLock) { try { liveSocket?.close() } catch (_: Exception) {}; liveSocket = null; liveMac = null }
                             runOnUiThread { result.error("KOT_SEND_FAILED", e.message ?: "Bluetooth send failed", null) }
                         }
                     }
@@ -67,5 +87,40 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun listenForKitchenStatus(socket: BluetoothSocket) {
+        thread(name = "dogar-pos-kot-status") {
+            try {
+                val reader = BufferedReader(InputStreamReader(socket.inputStream))
+                while (socket.isConnected) {
+                    val line = reader.readLine() ?: break
+                    try {
+                        val json = JSONObject(line)
+                        if (json.optString("type") == "KOT_STATUS") {
+                            val data = mapOf(
+                                "orderId" to json.optString("orderId"),
+                                "orderNo" to json.optInt("orderNo"),
+                                "status" to json.optString("status"),
+                                "updatedAt" to json.optString("updatedAt"),
+                                "note" to json.optString("note")
+                            )
+                            runOnUiThread { eventSink?.success(data) }
+                        }
+                    } catch (_: Exception) {}
+                }
+            } catch (_: Exception) {
+            } finally {
+                synchronized(socketLock) {
+                    if (liveSocket === socket) { liveSocket = null; liveMac = null }
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        try { liveSocket?.close() } catch (_: Exception) {}
+        liveSocket = null
+        super.onDestroy()
     }
 }
