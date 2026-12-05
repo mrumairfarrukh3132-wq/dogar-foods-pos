@@ -64,7 +64,7 @@ class MainActivity : FlutterActivity() {
                             if (!adapter.isEnabled) throw IllegalStateException("Bluetooth ON karein")
                             val socket = synchronized(socketLock) {
                                 val existing = liveSocket
-                                if (existing != null && existing.isConnected && !existing.isClosed && liveMac == mac) {
+                                if (existing != null && existing.isConnected && liveMac == mac) {
                                     existing
                                 } else {
                                     try { existing?.close() } catch (_: Exception) {}
