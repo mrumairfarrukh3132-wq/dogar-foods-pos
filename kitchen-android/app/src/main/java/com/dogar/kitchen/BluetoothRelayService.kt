@@ -3,6 +3,7 @@ package com.dogar.kitchen
 import android.app.*
 import android.bluetooth.*
 import android.content.Intent
+import android.media.AudioAttributes
 import android.os.Build
 import android.os.IBinder
 import java.io.BufferedReader
@@ -15,23 +16,27 @@ import kotlin.concurrent.thread
 class BluetoothRelayService : Service() {
     companion object {
         const val ACTION_SEND_TEST = "com.dogar.kitchen.SEND_TEST"
-        private const val CHANNEL = "dogar_bt_network"
+        const val ACTION_KOT_RECEIVED = "com.dogar.kitchen.KOT_RECEIVED"
+        private const val CHANNEL = "dogar_kot_alerts_v2"
         private val SERVICE_UUID: UUID = UUID.fromString("7f4a1000-5c2b-4d8a-9c10-6e5b8d7a1000")
     }
     private val sockets = CopyOnWriteArraySet<BluetoothSocket>()
+    private val seen = CopyOnWriteArraySet<String>()
     private var adapter: BluetoothAdapter? = null
     @Volatile private var running = false
     private var role = "RELAY"
     private var targetMac = ""
+
     override fun onCreate() {
         super.onCreate()
         adapter = BluetoothAdapter.getDefaultAdapter()
         createChannel()
-        startForeground(7, notification("Starting Bluetooth relay"))
+        startForeground(7, serviceNotification("Bluetooth network starting"))
     }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_SEND_TEST) {
-            broadcastLine("{\"type\":\"TEST_KOT\",\"message\":\"Dogar Kitchen Bluetooth test\",\"time\":${System.currentTimeMillis()}}")
+            broadcastLine("{\"type\":\"TEST_KOT\",\"message\":\"Dogar Bluetooth test\",\"time\":${System.currentTimeMillis()}}")
             return START_STICKY
         }
         role = intent?.getStringExtra("role") ?: role
@@ -40,24 +45,27 @@ class BluetoothRelayService : Service() {
             running = true
             startServer()
             if (targetMac.isNotBlank()) connectToNext(targetMac)
-            updateNotification("$role Bluetooth relay active")
+            updateServiceNotification("$role Bluetooth network active")
         }
         return START_STICKY
     }
+
     private fun startServer() {
         thread(name = "dogar-bt-server") {
+            var server: BluetoothServerSocket? = null
             try {
-                val server = adapter?.listenUsingRfcommWithServiceRecord("DogarKitchen", SERVICE_UUID) ?: return@thread
+                server = adapter?.listenUsingRfcommWithServiceRecord("DogarKitchen", SERVICE_UUID)
                 while (running) {
-                    val socket = server.accept()
+                    val socket = server?.accept() ?: break
                     sockets.add(socket)
-                    updateNotification("Bluetooth link connected")
+                    updateServiceNotification("Bluetooth device connected")
                     readLoop(socket)
                 }
-                server.close()
-            } catch (_: Exception) { updateNotification("Bluetooth server waiting") }
+            } catch (_: Exception) { updateServiceNotification("Bluetooth receiver waiting") }
+            finally { try { server?.close() } catch (_: Exception) {} }
         }
     }
+
     private fun connectToNext(mac: String) {
         thread(name = "dogar-bt-client") {
             try {
@@ -66,28 +74,55 @@ class BluetoothRelayService : Service() {
                 socket?.connect()
                 if (socket != null) {
                     sockets.add(socket)
-                    updateNotification("Connected to next floor")
+                    updateServiceNotification("Next floor connected")
                     readLoop(socket)
                 }
-            } catch (_: Exception) { updateNotification("Connect failed: check pairing and MAC") }
+            } catch (_: Exception) { updateServiceNotification("Next floor connect failed; check pairing/MAC") }
         }
     }
+
     private fun readLoop(socket: BluetoothSocket) {
         thread(name = "dogar-bt-reader") {
             try {
                 val reader = BufferedReader(InputStreamReader(socket.inputStream))
                 while (running && socket.isConnected) {
                     val line = reader.readLine() ?: break
+                    handleIncoming(line)
                     forward(line, socket)
                 }
             } catch (_: Exception) {
             } finally {
                 sockets.remove(socket)
                 try { socket.close() } catch (_: Exception) {}
-                updateNotification("A Bluetooth link disconnected")
+                if (running) updateServiceNotification("Bluetooth link disconnected")
             }
         }
     }
+
+    private fun handleIncoming(line: String) {
+        if (role != "KITCHEN") return
+        try {
+            val json = org.json.JSONObject(line)
+            if (json.optString("type") != "KOT") return
+            val order = json.optJSONObject("order") ?: return
+            val id = order.optString("localId", "kot-${order.optInt("no")}")
+            if (!seen.add(id)) return
+            val number = order.optInt("no")
+            val table = order.optString("table", "—")
+            val detail = "${order.optString("hall")} • Table $table • ${order.optString("branch")}"
+            val items = order.optJSONObject("items")
+            val itemText = if (items == null) "" else items.keys().asSequence().map { key -> "${items.optInt(key)} × $key" }.joinToString(", ")
+            val body = "$detail | $itemText"
+            val notificationId = id.hashCode() and 0x7fffffff
+            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
+            val n = builder.setContentTitle("New KOT #$number")
+                .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
+                .setSmallIcon(android.R.drawable.ic_dialog_info).setAutoCancel(true).build()
+            getSystemService(NotificationManager::class.java).notify(notificationId, n)
+            sendBroadcast(Intent(ACTION_KOT_RECEIVED).setPackage(packageName).putExtra("payload", line))
+        } catch (_: Exception) { }
+    }
+
     private fun forward(line: String, source: BluetoothSocket?) {
         sockets.forEach { target ->
             if (target !== source) {
@@ -103,19 +138,28 @@ class BluetoothRelayService : Service() {
         }
     }
     private fun broadcastLine(line: String) = forward(line, null)
+
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Dogar Bluetooth Network", NotificationManager.IMPORTANCE_LOW))
+            val channel = NotificationChannel(CHANNEL, "New Kitchen KOT", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "New order alerts from Dogar POS"
+                enableVibration(true)
+                setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI,
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
-    private fun notification(message: String): Notification {
+
+    private fun serviceNotification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        return builder.setContentTitle("Dogar Kitchen").setContentText(message).setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).build()
+        return builder.setContentTitle("Dogar Bluetooth").setContentText(message)
+            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).build()
     }
-    private fun updateNotification(message: String) {
-        try { getSystemService(NotificationManager::class.java).notify(7, notification(message)) } catch (_: Exception) {}
+    private fun updateServiceNotification(message: String) {
+        try { getSystemService(NotificationManager::class.java).notify(7, serviceNotification(message)) } catch (_: Exception) {}
     }
+
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
         running = false
