@@ -131,6 +131,14 @@ class BluetoothRelayService : Service() {
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setContentIntent(pending).setAutoCancel(true).build()
             getSystemService(NotificationManager::class.java).notify(notificationId, n)
             sendBroadcast(Intent(ACTION_KOT_RECEIVED).setPackage(packageName).putExtra("payload", line))
+            val receivedStatus = org.json.JSONObject().apply {
+                put("type", "KOT_STATUS")
+                put("orderId", id)
+                put("orderNo", number)
+                put("status", "Received")
+                put("updatedAt", System.currentTimeMillis().toString())
+            }.toString()
+            broadcastLine(receivedStatus)
         } catch (_: Exception) { }
     }
 
