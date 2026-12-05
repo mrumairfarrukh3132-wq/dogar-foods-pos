@@ -20,12 +20,15 @@ class MainActivity : Activity() {
     private lateinit var kotList: LinearLayout
     private val role = BuildConfig.APP_ROLE
     private var receiverRegistered = false
+    private val displayedKotIds = mutableSetOf<String>()
     private val kotReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val raw = intent?.getStringExtra("payload") ?: return
             try {
                 val root = JSONObject(raw)
                 val order = root.optJSONObject("order") ?: return
+                val id = order.optString("localId", "kot-" + order.optInt("no"))
+                if (!displayedKotIds.add(id)) return
                 val no = order.optInt("no")
                 val items = order.optJSONObject("items")
                 val lines = if (items == null) "" else items.keys().asSequence().map { key -> "${items.optInt(key)} × $key" }.joinToString("\n")
@@ -88,7 +91,17 @@ class MainActivity : Activity() {
             })
         }
         setContentView(root)
+        if (role == "KITCHEN") {
+            getSharedPreferences("dogar_kot_queue", MODE_PRIVATE).all.values.filterIsInstance<String>()
+                .forEach { kotReceiver.onReceive(this, Intent().putExtra("payload", it)) }
+            intent?.let { kotReceiver.onReceive(this, it) }
+        }
         if (!hasPermissions()) requestNeededPermissions()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (role == "KITCHEN" && intent != null) kotReceiver.onReceive(this, intent)
     }
 
     override fun onResume() {
