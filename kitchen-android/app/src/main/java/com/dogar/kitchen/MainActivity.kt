@@ -54,18 +54,19 @@ class MainActivity : Activity() {
             }
             card.addView(statusLabel)
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            listOf("Preparing", "Ready", "Completed").forEach { nextStatus ->
+            listOf("Preparing", "Ready", "Served").forEach { nextStatus ->
                 actions.addView(Button(this).apply {
                     text = nextStatus
-                    textSize = 10f
-                    setPadding(4,4,4,4)
+                    textSize = 9f
+                    setPadding(2,4,2,4)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     setOnClickListener {
                         val update = JSONObject().apply {
                             put("type", "KOT_STATUS")
                             put("orderId", id)
                             put("orderNo", no)
                             put("status", nextStatus)
-                            put("updatedAt", java.time.Instant.now().toString())
+                            put("updatedAt", System.currentTimeMillis().toString())
                         }.toString()
                         getSharedPreferences("dogar_kot_queue", MODE_PRIVATE).edit().putString("status_$id", nextStatus).apply()
                         statusLabel.text = "STATUS: $nextStatus • POS ko bhej diya ja raha hai"
