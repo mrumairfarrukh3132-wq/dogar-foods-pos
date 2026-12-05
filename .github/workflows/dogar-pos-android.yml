@@ -1,6 +1,10 @@
 name: Dogar POS Android APK
 on:
-  workflow_dispatch
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/dogar-pos-android.yml'
 
 permissions:
   contents: read
@@ -38,7 +42,18 @@ jobs:
           find android/app/src/main/kotlin -name MainActivity.kt -delete
           mkdir -p android/app/src/main/kotlin/com/dogarfoods/pos
           cp android-pos-bridge/MainActivity.kt android/app/src/main/kotlin/com/dogarfoods/pos/MainActivity.kt
-          sed -i '/<application/i\\    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />\\n    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\\n    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\\n    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />' android/app/src/main/AndroidManifest.xml
+          python - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          permissions = """    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+          """
+          manifest.write_text(content.replace("    <application", permissions + "    <application", 1))
+          PY
       - name: Install dependencies
         working-directory: mobile
         run: flutter pub get
