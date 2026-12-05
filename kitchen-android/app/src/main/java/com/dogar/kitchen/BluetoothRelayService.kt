@@ -117,8 +117,8 @@ class BluetoothRelayService : Service() {
             val notificationId = id.hashCode() and 0x7fffffff
             val openKitchen = Intent(this, MainActivity::class.java).putExtra("payload", line)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val pending = PendingIntent.getActivity(this, notificationId, openKitchen,
-                PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+            val pending = PendingIntent.getActivity(this, notificationId, openKitchen, pendingFlags)
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
             val n = builder.setContentTitle("New KOT #$number")
                 .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
