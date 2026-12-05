@@ -113,11 +113,16 @@ class BluetoothRelayService : Service() {
             val items = order.optJSONObject("items")
             val itemText = if (items == null) "" else items.keys().asSequence().map { key -> "${items.optInt(key)} × $key" }.joinToString(", ")
             val body = "$detail | $itemText"
+            getSharedPreferences("dogar_kot_queue", MODE_PRIVATE).edit().putString(id, line).apply()
             val notificationId = id.hashCode() and 0x7fffffff
+            val openKitchen = Intent(this, MainActivity::class.java).putExtra("payload", line)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val pending = PendingIntent.getActivity(this, notificationId, openKitchen,
+                PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
             val n = builder.setContentTitle("New KOT #$number")
                 .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
-                .setSmallIcon(android.R.drawable.ic_dialog_info).setAutoCancel(true).build()
+                .setSmallIcon(android.R.drawable.ic_dialog_info).setContentIntent(pending).setAutoCancel(true).build()
             getSystemService(NotificationManager::class.java).notify(notificationId, n)
             sendBroadcast(Intent(ACTION_KOT_RECEIVED).setPackage(packageName).putExtra("payload", line))
         } catch (_: Exception) { }
