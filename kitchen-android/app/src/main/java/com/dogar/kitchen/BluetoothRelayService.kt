@@ -74,16 +74,30 @@ class BluetoothRelayService : Service() {
 
     private fun connectToNext(mac: String) {
         thread(name = "dogar-bt-client") {
-            try {
-                val device = adapter?.getRemoteDevice(mac)
-                val socket = device?.createRfcommSocketToServiceRecord(SERVICE_UUID)
-                socket?.connect()
-                if (socket != null) {
-                    sockets.add(socket)
-                    updateServiceNotification("Next floor connected")
-                    readLoop(socket)
+            while (running) {
+                var socket: BluetoothSocket? = null
+                try {
+                    val device = adapter?.getRemoteDevice(mac)
+                    socket = device?.createRfcommSocketToServiceRecord(SERVICE_UUID)
+                    socket?.connect()
+                    if (socket != null) {
+                        sockets.add(socket)
+                        updateServiceNotification("Next floor connected")
+                        readLoop(socket)
+                        while (running && socket.isConnected && !socket.isClosed) {
+                            Thread.sleep(1000)
+                        }
+                    }
+                } catch (_: Exception) {
+                    updateServiceNotification("Next floor reconnecting; check Bluetooth pairing")
+                } finally {
+                    if (socket != null) {
+                        sockets.remove(socket)
+                        try { socket.close() } catch (_: Exception) {}
+                    }
                 }
-            } catch (_: Exception) { updateServiceNotification("Next floor connect failed; check pairing/MAC") }
+                if (running) Thread.sleep(3000)
+            }
         }
     }
 
