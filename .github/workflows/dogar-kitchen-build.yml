@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'kitchen-android/**'
+      - 'mobile/android-pos-bridge/**'
       - '.github/workflows/dogar-kitchen-build.yml'
 permissions:
   contents: read
