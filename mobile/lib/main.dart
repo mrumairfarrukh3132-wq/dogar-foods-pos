@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'management.dart';
 import 'offline_services.dart';
+import 'bluetooth_kot.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -388,7 +389,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         open(KitchenPage(
           orders: activeBranchOrders.where((o) => !o.completed && !o.cancelled).toList(),
           defaultFloor: posDefaultHallByBranch[posActiveBranch] ?? posCashierDefaultHall,
-          onKotSent: (o) { setState(() { o.kotSent = true; o.kotSentAt = DateTime.now(); }); _persistLocalOrders(); },
+          onKotSent: (o) { _sendKotBluetooth(o); },
           onCancel: _cancelOrder,
           onComplete: (group) { final completedAt = DateTime.now(); setState(() { for (final o in group) { o.completed = true; o.completedAt = completedAt; } }); _persistLocalOrders(); },
         ));
@@ -399,6 +400,50 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           _persistLocalOrders();
         }));
         break;
+    }
+  }
+
+  Future<void> _sendKotBluetooth(Order order) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final devices = await DogarBluetoothKot.pairedDevices();
+      if (devices.isEmpty) {
+        throw Exception('POS phone ko Kitchen/Relay phone ke sath Android Bluetooth Settings mein pair karein, phir KOT dobara send karein.');
+      }
+      var mac = prefs.getString('dogar_kot_bluetooth_mac');
+      if (mac == null || !devices.any((device) => device['address'] == mac)) {
+        if (!mounted) return;
+        mac = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Kitchen Bluetooth Device'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(mainAxisSize: MainAxisSize.min, children: devices.map((device) =>
+                ListTile(
+                  leading: const Icon(Icons.bluetooth, color: red),
+                  title: Text(device['name'] ?? 'Bluetooth device'),
+                  subtitle: Text(device['address'] ?? ''),
+                  onTap: () => Navigator.pop(dialogContext, device['address']),
+                )).toList()),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel'))],
+          ),
+        );
+        if (mac == null) return;
+        await prefs.setString('dogar_kot_bluetooth_mac', mac);
+      }
+      await DogarBluetoothKot.sendKot(mac: mac, order: order.toJson());
+      if (!mounted) return;
+      setState(() { order.kotSent = true; order.kotSentAt = DateTime.now(); });
+      await _persistLocalOrders();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('KOT #${order.no} Bluetooth se Kitchen ko bhej diya gaya.')),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('KOT Bluetooth send nahi hua: $error'), duration: const Duration(seconds: 6)),
+      );
     }
   }
 
@@ -494,7 +539,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       KitchenPage(
         orders: activeBranchOrders.where((o) => !o.completed && !o.cancelled).toList(),
         defaultFloor: posDefaultHallByBranch[posActiveBranch] ?? posCashierDefaultHall,
-        onKotSent: (o) { setState(() { o.kotSent = true; o.kotSentAt = DateTime.now(); }); _persistLocalOrders(); },
+        onKotSent: (o) { _sendKotBluetooth(o); },
         onCancel: _cancelOrder,
         onComplete: (group) { final completedAt = DateTime.now(); setState(() { for (final o in group) { o.completed = true; o.completedAt = completedAt; } }); _persistLocalOrders(); },
       ),
