@@ -64,7 +64,7 @@ class MainActivity : FlutterActivity() {
                             if (!adapter.isEnabled) throw IllegalStateException("Bluetooth ON karein")
                             val socket = synchronized(socketLock) {
                                 var current = liveSocket
-                                if (current == null || !current.isConnected || liveMac != mac) {
+                                if (current == null || !current.isConnected || current.isClosed || liveMac != mac) {
                                     try { current?.close() } catch (_: Exception) {}
                                     current = adapter.getRemoteDevice(mac).createRfcommSocketToServiceRecord(serviceUuid)
                                     adapter.cancelDiscovery()
