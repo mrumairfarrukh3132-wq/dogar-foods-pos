@@ -16,6 +16,7 @@ import kotlin.concurrent.thread
 class BluetoothRelayService : Service() {
     companion object {
         const val ACTION_SEND_TEST = "com.dogar.kitchen.SEND_TEST"
+        const val ACTION_SEND_STATUS = "com.dogar.kitchen.SEND_STATUS"
         const val ACTION_KOT_RECEIVED = "com.dogar.kitchen.KOT_RECEIVED"
         private const val CHANNEL = "dogar_kot_alerts_v2"
         private val SERVICE_UUID: UUID = UUID.fromString("7f4a1000-5c2b-4d8a-9c10-6e5b8d7a1000")
@@ -35,6 +36,11 @@ class BluetoothRelayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SEND_STATUS) {
+            val payload = intent.getStringExtra("payload")
+            if (!payload.isNullOrBlank()) broadcastLine(payload)
+            return START_STICKY
+        }
         if (intent?.action == ACTION_SEND_TEST) {
             broadcastLine("{\"type\":\"TEST_KOT\",\"message\":\"Dogar Bluetooth test\",\"time\":${System.currentTimeMillis()}}")
             return START_STICKY
