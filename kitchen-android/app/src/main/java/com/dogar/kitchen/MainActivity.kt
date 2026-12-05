@@ -24,27 +24,64 @@ class MainActivity : Activity() {
     private val kotReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val raw = intent?.getStringExtra("payload") ?: return
-            try {
-                val root = JSONObject(raw)
-                val order = root.optJSONObject("order") ?: return
-                val id = order.optString("localId", "kot-" + order.optInt("no"))
-                if (!displayedKotIds.add(id)) return
-                val no = order.optInt("no")
-                val items = order.optJSONObject("items")
-                val lines = if (items == null) "" else items.keys().asSequence().map { key -> "${items.optInt(key)} × $key" }.joinToString("\n")
-                runOnUiThread {
-                    val card = TextView(this@MainActivity).apply {
-                        text = "KOT #$no\n${order.optString("type")} • ${order.optString("hall")} • Table ${order.optString("table")}\nOrder Taker: ${order.optString("served")}\n$lines"
-                        textSize = 17f
-                        setPadding(18,18,18,18)
-                        setBackgroundColor(0xFFFFF3E0.toInt())
-                    }
-                    kotList.addView(card, 0)
-                    kotList.addView(TextView(this@MainActivity).apply { text = " "; textSize = 8f }, 1)
-                    status.text = "New KOT #$no received"
-                }
-            } catch (_: Exception) { }
+            showKot(raw)
         }
+    }
+
+    private fun showKot(raw: String) {
+        try {
+            val root = JSONObject(raw)
+            val order = root.optJSONObject("order") ?: return
+            val id = order.optString("localId", "kot-" + order.optInt("no"))
+            if (!displayedKotIds.add(id)) return
+            val no = order.optInt("no")
+            val items = order.optJSONObject("items")
+            val lines = if (items == null) "" else items.keys().asSequence().map { key -> "${items.optInt(key)} × $key" }.joinToString("\n")
+            val currentStatus = getSharedPreferences("dogar_kot_queue", MODE_PRIVATE).getString("status_$id", "Received") ?: "Received"
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16,16,16,16)
+                setBackgroundColor(0xFFFFF3E0.toInt())
+            }
+            card.addView(TextView(this).apply {
+                text = "KOT #$no\n${order.optString("type")} • ${order.optString("hall")} • Table ${order.optString("table")}\nOrder Taker: ${order.optString("served")}\n$lines"
+                textSize = 17f
+            })
+            val statusLabel = TextView(this).apply {
+                text = "STATUS: $currentStatus"
+                textSize = 16f
+                setPadding(0,12,0,8)
+            }
+            card.addView(statusLabel)
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf("Preparing", "Ready", "Completed").forEach { nextStatus ->
+                actions.addView(Button(this).apply {
+                    text = nextStatus
+                    textSize = 10f
+                    setPadding(4,4,4,4)
+                    setOnClickListener {
+                        val update = JSONObject().apply {
+                            put("type", "KOT_STATUS")
+                            put("orderId", id)
+                            put("orderNo", no)
+                            put("status", nextStatus)
+                            put("updatedAt", java.time.Instant.now().toString())
+                        }.toString()
+                        getSharedPreferences("dogar_kot_queue", MODE_PRIVATE).edit().putString("status_$id", nextStatus).apply()
+                        statusLabel.text = "STATUS: $nextStatus • POS ko bhej diya ja raha hai"
+                        val serviceIntent = Intent(this@MainActivity, BluetoothRelayService::class.java).apply {
+                            action = BluetoothRelayService.ACTION_SEND_STATUS
+                            putExtra("payload", update)
+                        }
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+                    }
+                })
+            }
+            card.addView(actions)
+            kotList.addView(card, 0)
+            kotList.addView(TextView(this).apply { text = " "; textSize = 8f }, 1)
+            status.text = "New KOT #$no received"
+        } catch (_: Exception) { }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,16 +129,17 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         if (role == "KITCHEN") {
-            getSharedPreferences("dogar_kot_queue", MODE_PRIVATE).all.values.filterIsInstance<String>()
-                .forEach { kotReceiver.onReceive(this, Intent().putExtra("payload", it)) }
-            intent?.let { kotReceiver.onReceive(this, it) }
+            getSharedPreferences("dogar_kot_queue", MODE_PRIVATE).all
+                .filterKeys { !it.startsWith("status_") }.values.filterIsInstance<String>()
+                .forEach { showKot(it) }
+            intent?.getStringExtra("payload")?.let { showKot(it) }
         }
         if (!hasPermissions()) requestNeededPermissions()
     }
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        if (role == "KITCHEN" && intent != null) kotReceiver.onReceive(this, intent)
+        if (role == "KITCHEN") intent?.getStringExtra("payload")?.let { showKot(it) }
     }
 
     override fun onResume() {
