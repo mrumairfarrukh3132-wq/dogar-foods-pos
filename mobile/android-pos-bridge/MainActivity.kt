@@ -63,17 +63,19 @@ class MainActivity : FlutterActivity() {
                             val adapter = BluetoothAdapter.getDefaultAdapter() ?: throw IllegalStateException("Bluetooth unavailable")
                             if (!adapter.isEnabled) throw IllegalStateException("Bluetooth ON karein")
                             val socket = synchronized(socketLock) {
-                                var current = liveSocket
-                                if (current == null || !current.isConnected || current.isClosed || liveMac != mac) {
-                                    try { current?.close() } catch (_: Exception) {}
-                                    current = adapter.getRemoteDevice(mac).createRfcommSocketToServiceRecord(serviceUuid)
+                                val existing = liveSocket
+                                if (existing != null && existing.isConnected && !existing.isClosed && liveMac == mac) {
+                                    existing
+                                } else {
+                                    try { existing?.close() } catch (_: Exception) {}
+                                    val created = adapter.getRemoteDevice(mac).createRfcommSocketToServiceRecord(serviceUuid)
                                     adapter.cancelDiscovery()
-                                    current.connect()
-                                    liveSocket = current
+                                    created.connect()
+                                    liveSocket = created
                                     liveMac = mac
-                                    listenForKitchenStatus(current)
+                                    listenForKitchenStatus(created)
+                                    created
                                 }
-                                current
                             }
                             socket.outputStream.write((payload + "\n").toByteArray(Charsets.UTF_8))
                             socket.outputStream.flush()
