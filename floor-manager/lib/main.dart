@@ -160,9 +160,36 @@ class _HomePageState extends State<HomePage> {
         final position = _dragPositions[id];
         _dragGrabOffsets.remove(id);
         if (position == null) return;
-        await AppDb.instance.moveTable(id, position.dx, position.dy);
-        t['x'] = position.dx;
-        t['y'] = position.dy;
+
+        // Snap the dropped item to the nearest horizontal row by aligning
+        // its vertical centre with another table/cabin's vertical centre.
+        const snapDistance = 24.0;
+        final itemHeight = _tableHeight(t);
+        var finalY = position.dy;
+        var nearestDistance = snapDistance;
+        for (final other in tables) {
+          final otherId = other['id'] as int;
+          if (otherId == id) continue;
+          final otherTop = _dragPositions[otherId]?.dy ??
+              (other['y'] as num).toDouble();
+          final otherCenter = otherTop + _tableHeight(other) / 2;
+          final thisCenter = position.dy + itemHeight / 2;
+          final distance = (thisCenter - otherCenter).abs();
+          if (distance < nearestDistance) {
+            nearestDistance = distance;
+            finalY = (otherCenter - itemHeight / 2)
+                .clamp(0.0, 1000.0 - itemHeight)
+                .toDouble();
+          }
+        }
+
+        final snapped = Offset(position.dx, finalY);
+        if (mounted) {
+          setState(() => _dragPositions[id] = snapped);
+        }
+        await AppDb.instance.moveTable(id, snapped.dx, snapped.dy);
+        t['x'] = snapped.dx;
+        t['y'] = snapped.dy;
       },
       onPanCancel: () {
         _dragGrabOffsets.remove(id);
