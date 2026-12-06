@@ -7,7 +7,7 @@ class AppDb {
   Database? _db;
   Future<void> init() async {
     final dir=await getDatabasesPath();
-    _db=await openDatabase(p.join(dir,'dogar_floor_manager.db'),version:2,onUpgrade:(db,oldVersion,newVersion)async{if(oldVersion<2){await db.execute("ALTER TABLE tables ADD COLUMN kind TEXT NOT NULL DEFAULT 'Table'");}},onCreate:(db,v)async{
+    _db=await openDatabase(p.join(dir,'dogar_floor_manager.db'),version:3,onUpgrade:(db,oldVersion,newVersion)async{if(oldVersion<2){await db.execute("ALTER TABLE tables ADD COLUMN kind TEXT NOT NULL DEFAULT 'Table'");}if(oldVersion<3){await db.execute('ALTER TABLE tables ADD COLUMN width REAL');await db.execute('ALTER TABLE tables ADD COLUMN height REAL');}},onCreate:(db,v)async{
       await db.execute('CREATE TABLE halls(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,floor_name TEXT NOT NULL,created_at TEXT NOT NULL)');
       await db.execute("""CREATE TABLE tables(id INTEGER PRIMARY KEY AUTOINCREMENT,hall_id INTEGER NOT NULL,name TEXT NOT NULL,capacity INTEGER NOT NULL,shape TEXT NOT NULL,kind TEXT NOT NULL DEFAULT 'Table',x REAL NOT NULL,y REAL NOT NULL,status TEXT NOT NULL DEFAULT 'Available',started_at TEXT,created_at TEXT NOT NULL,FOREIGN KEY(hall_id) REFERENCES halls(id))""");
       await db.execute('CREATE TABLE occupancy_history(id INTEGER PRIMARY KEY AUTOINCREMENT,table_id INTEGER NOT NULL,started_at TEXT NOT NULL,ended_at TEXT NOT NULL,duration_seconds INTEGER NOT NULL)');
@@ -22,6 +22,8 @@ class AppDb {
   Future<int> addTable({required int hallId,required String name,required int capacity,required String shape,String kind='Table',required double x,required double y})=>db.insert('tables',{'hall_id':hallId,'name':name,'capacity':capacity,'shape':shape,'kind':kind,'x':x,'y':y,'status':'Available','created_at':DateTime.now().toUtc().toIso8601String()});
   Future<List<Map<String,Object?>>> tables(int hall)=>db.query('tables',where:'hall_id=?',whereArgs:[hall],orderBy:'id');
   Future<void> moveTable(int id,double x,double y)=>db.update('tables',{'x':x,'y':y},where:'id=?',whereArgs:[id]);
+  Future<void> updateTable(int id,{required String name,required int capacity,required String shape,required String kind,required double width,required double height})=>db.update('tables',{'name':name,'capacity':capacity,'shape':shape,'kind':kind,'width':width,'height':height},where:'id=?',whereArgs:[id]);
+  Future<void> deleteTable(int id)=>db.delete('tables',where:'id=?',whereArgs:[id]);
   Future<void> setStatus(int id,String status)=>db.update('tables',{'status':status,'started_at':status=='Occupied'?DateTime.now().toUtc().toIso8601String():null},where:'id=?',whereArgs:[id]);
   Future<void> seat(int id)=>db.update('tables',{'status':'Occupied','started_at':DateTime.now().toUtc().toIso8601String()},where:'id=?',whereArgs:[id]);
   Future<void> finish(int id)async{
