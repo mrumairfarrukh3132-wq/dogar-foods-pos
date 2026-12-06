@@ -143,24 +143,31 @@ class _HomePageState extends State<HomePage> {
     await refresh();
   }
 
-  Future<void> tableActions(Map<String,Object?> t) async {
-    final id=t['id'] as int; final status=t['status'] as String;
-    await showModalBottomSheet(context:context,isScrollControlled:true,builder:(c)=>SafeArea(child:Padding(padding:const EdgeInsets.all(20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('${t['name']}  •  ${t['capacity']} seats',style:Theme.of(context).textTheme.titleLarge),
-      Text('Status: $status'),
-      if(status=='Occupied' && t['started_at']!=null) Text('Started: ${DateFormat('hh:mm a').format(DateTime.parse(t['started_at'] as String).toLocal())}'),
-      const SizedBox(height:12),
-      Wrap(spacing:8,runSpacing:8,children:[
-        if(status=='Available'||status=='Reserved') FilledButton.icon(onPressed:()async{await AppDb.instance.seat(id);if(mounted){Navigator.pop(c);await refresh();}},icon:const Icon(Icons.play_arrow),label:const Text('Seat guests')),
-        if(status=='Occupied') FilledButton.icon(onPressed:()async{await AppDb.instance.finish(id);if(mounted){Navigator.pop(c);await refresh();}},icon:const Icon(Icons.check),label:const Text('Finish / Cleaning')),
-        if(status=='Cleaning') FilledButton.icon(onPressed:()async{await AppDb.instance.setStatus(id,'Available');if(mounted){Navigator.pop(c);await refresh();}},icon:const Icon(Icons.cleaning_services),label:const Text('Mark available')),
-        OutlinedButton(onPressed:()async{await AppDb.instance.setStatus(id,'Out of Service');if(mounted){Navigator.pop(c);await refresh();}},child:const Text('Out of service')),
-        OutlinedButton(onPressed:()async{await AppDb.instance.setStatus(id,'Available');if(mounted){Navigator.pop(c);await refresh();}},child:const Text('Set available')),
-        OutlinedButton(onPressed:()async{await reservationDialog(id);if(mounted)Navigator.pop(c);},child:const Text('Reserve')),
-      ]),
-      Wrap(spacing:8,children:[OutlinedButton.icon(onPressed:()async{Navigator.pop(c);await editTableDialog(t);},icon:const Icon(Icons.edit_outlined),label:const Text('Edit')),OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:Colors.red),onPressed:()async{final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Delete table?'),content:Text('Delete ${t['name']} permanently?'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));if(ok==true){await AppDb.instance.deleteTable(id);if(mounted){Navigator.pop(c);await refresh();}}},icon:const Icon(Icons.delete_outline),label:const Text('Delete'))]),
-      const SizedBox(height:8)
-    ]))));
+  Future<void> tableActions(Map<String,Object?> t, Offset globalPosition) async {
+    final id=t['id'] as int;
+    final selected=await showMenu<String>(
+      context:context,
+      position:RelativeRect.fromLTRB(globalPosition.dx,globalPosition.dy,globalPosition.dx,globalPosition.dy),
+      items:[
+        PopupMenuItem(value:'Available',child:Row(children:[Icon(Icons.check_circle,color:Colors.green),SizedBox(width:10),Text('Free / Available')])),
+        PopupMenuItem(value:'Occupied',child:Row(children:[Icon(Icons.people,color:Colors.red),SizedBox(width:10),Text('Occupied')])),
+        PopupMenuItem(value:'Cleaning',child:Row(children:[Icon(Icons.cleaning_services,color:Colors.orange),SizedBox(width:10),Text('Cleaning')])),
+        PopupMenuItem(value:'Reserved',child:Row(children:[Icon(Icons.event_available,color:Colors.blue),SizedBox(width:10),Text('Reserved')])),
+        PopupMenuItem(value:'Out of Service',child:Row(children:[Icon(Icons.block,color:Colors.grey),SizedBox(width:10),Text('Out of service')])),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value:'edit',child:Row(children:[Icon(Icons.edit_outlined),SizedBox(width:10),Text('Edit table')])),
+        const PopupMenuItem(value:'delete',child:Row(children:[Icon(Icons.delete_outline,color:Colors.red),SizedBox(width:10),Text('Delete table')])),
+      ],
+    );
+    if(selected==null||!mounted)return;
+    if(selected=='edit'){await editTableDialog(t);return;}
+    if(selected=='delete'){
+      final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Delete table?'),content:Text('Delete ${t['name']} permanently?'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));
+      if(ok==true){await AppDb.instance.deleteTable(id);await refresh();}
+      return;
+    }
+    await AppDb.instance.setStatus(id,selected);
+    await refresh();
   }
 
   Future<void> reservationDialog(int? tableId) async {
@@ -204,7 +211,7 @@ class _HomePageState extends State<HomePage> {
     ])),
     Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(spacing:10,runSpacing:6,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
     Expanded(child:InteractiveViewer(transformationController:_floorTransform,constrained:false,minScale:.45,maxScale:2.5,boundaryMargin:const EdgeInsets.all(220),child:Container(key:_floorCanvasKey,width:1400,height:1000,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
-      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:()=>tableActions(t),onLongPressMoveUpdate:(d){final render=_floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;if(render==null)return;final local=render.globalToLocal(d.globalPosition);final nx=(local.dx-_tableWidth(t)/2).clamp(0,1400-_tableWidth(t)).toDouble();final ny=(local.dy-_tableHeight(t)/2).clamp(0,1000-_tableHeight(t)).toDouble();t['x']=nx;t['y']=ny;if(mounted)setState((){});},onLongPressEnd:(d){AppDb.instance.moveTable(t['id'] as int,(t['x'] as num).toDouble(),(t['y'] as num).toDouble());},child:_floorItem(t))),
+      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(behavior:HitTestBehavior.opaque,onTapUp:(details)=>tableActions(t,details.globalPosition),onLongPressMoveUpdate:(d){final render=_floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;if(render==null)return;final local=render.globalToLocal(d.globalPosition);final nx=(local.dx-_tableWidth(t)/2).clamp(0,1400-_tableWidth(t)).toDouble();final ny=(local.dy-_tableHeight(t)/2).clamp(0,1000-_tableHeight(t)).toDouble();t['x']=nx;t['y']=ny;if(mounted)setState((){});},onLongPressEnd:(d){AppDb.instance.moveTable(t['id'] as int,(t['x'] as num).toDouble(),(t['y'] as num).toDouble());},child:_floorItem(t))),
       if(tables.isEmpty) const Center(child:Text('No tables yet. Tap Add Table or Drop Tables.',textAlign:TextAlign.center)),
     ])))),
   ]);
