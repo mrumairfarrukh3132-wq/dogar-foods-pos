@@ -36,6 +36,7 @@ class _HomePageState extends State<HomePage> {
   final GlobalKey _floorCanvasKey = GlobalKey();
   final TransformationController _floorTransform = TransformationController();
   final Map<int, Offset> _dragPositions = {};
+  final Map<int, Offset> _dragGrabOffsets = {};
 
   @override
   void initState() { super.initState(); refresh(); }
@@ -130,8 +131,6 @@ class _HomePageState extends State<HomePage> {
 
   Widget _tableDraggable(Map<String,Object?> t) {
     final id = t['id'] as int;
-    Offset? grabOffset;
-
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: (details) => tableActions(t, details.globalPosition),
@@ -139,7 +138,7 @@ class _HomePageState extends State<HomePage> {
         final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
         if (render == null) return;
         // Keep the exact point grabbed, so the table stays under the finger.
-        grabOffset = details.localPosition;
+        _dragGrabOffsets[id] = details.localPosition;
         setState(() => _dragPositions[id] = Offset(
           (t['x'] as num).toDouble(),
           (t['y'] as num).toDouble(),
@@ -147,7 +146,7 @@ class _HomePageState extends State<HomePage> {
       },
       onPanUpdate: (details) {
         final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
-        final grab = grabOffset;
+        final grab = _dragGrabOffsets[id];
         if (render == null || grab == null) return;
         // globalToLocal accounts for the InteractiveViewer zoom transform.
         final pointer = render.globalToLocal(details.globalPosition);
@@ -159,14 +158,14 @@ class _HomePageState extends State<HomePage> {
       },
       onPanEnd: (_) async {
         final position = _dragPositions[id];
-        grabOffset = null;
+        _dragGrabOffsets.remove(id);
         if (position == null) return;
         await AppDb.instance.moveTable(id, position.dx, position.dy);
         t['x'] = position.dx;
         t['y'] = position.dy;
       },
       onPanCancel: () {
-        grabOffset = null;
+        _dragGrabOffsets.remove(id);
         setState(() => _dragPositions.remove(id));
       },
       child: _floorItem(t),
