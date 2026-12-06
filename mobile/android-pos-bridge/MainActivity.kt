@@ -16,6 +16,7 @@ import java.io.InputStreamReader
 import java.util.UUID
 import kotlin.concurrent.thread
 
+// Bluetooth KOT bridge: RFCOMM connection and kitchen status listener.
 class MainActivity : FlutterActivity() {
     private val channelName = "com.dogarfoods.pos/bluetooth_kot"
     private val eventName = "com.dogarfoods.pos/bluetooth_kot_events"
