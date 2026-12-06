@@ -34,6 +34,7 @@ class _HomePageState extends State<HomePage> {
   String role = 'Owner';
   bool loading = true;
   final GlobalKey _floorCanvasKey = GlobalKey();
+  final TransformationController _floorTransform = TransformationController();
 
   @override
   void initState() { super.initState(); refresh(); }
@@ -136,8 +137,8 @@ class _HomePageState extends State<HomePage> {
     final name = '${kind == 'Cabin' ? 'Cabin' : 'T'}${tables.length + 1}';
     await AppDb.instance.addTable(
       hallId: hallId!, name: name, capacity: capacity, shape: shape, kind: kind,
-      x: (local.dx - 40).clamp(0, 820).toDouble(),
-      y: (local.dy - 40).clamp(0, 570).toDouble(),
+      x: (local.dx - 40).clamp(0, 1320).toDouble(),
+      y: (local.dy - 40).clamp(0, 920).toDouble(),
     );
     await refresh();
   }
@@ -202,8 +203,8 @@ class _HomePageState extends State<HomePage> {
       FilledButton.icon(onPressed:addTableDialog,icon:const Icon(Icons.add),label:const Text('Add Table')),
     ])),
     Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(spacing:10,runSpacing:6,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
-    Expanded(child:InteractiveViewer(minScale:.5,maxScale:2.5,boundaryMargin:const EdgeInsets.all(100),child:Container(key:_floorCanvasKey,width:900,height:650,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
-      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(onTap:()=>tableActions(t),onPanUpdate:(d)async{final nx=((t['x'] as num).toDouble()+d.delta.dx).clamp(0,820).toDouble();final ny=((t['y'] as num).toDouble()+d.delta.dy).clamp(0,570).toDouble();t['x']=nx;t['y']=ny;await AppDb.instance.moveTable(t['id'] as int,nx,ny);if(mounted)setState((){});},child:_floorItem(t))),
+    Expanded(child:InteractiveViewer(transformationController:_floorTransform,constrained:false,minScale:.45,maxScale:2.5,boundaryMargin:const EdgeInsets.all(220),child:Container(key:_floorCanvasKey,width:1400,height:1000,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
+      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:()=>tableActions(t),onPanUpdate:(d){final scale=_floorTransform.value.getMaxScaleOnAxis().clamp(.45,2.5);final nx=((t['x'] as num).toDouble()+d.delta.dx/scale).clamp(0,1320).toDouble();final ny=((t['y'] as num).toDouble()+d.delta.dy/scale).clamp(0,920).toDouble();t['x']=nx;t['y']=ny;if(mounted)setState((){});},onPanEnd:(d){AppDb.instance.moveTable(t['id'] as int,(t['x'] as num).toDouble(),(t['y'] as num).toDouble());},child:_floorItem(t))),
       if(tables.isEmpty) const Center(child:Text('No tables yet. Tap Add Table or Drop Tables.',textAlign:TextAlign.center)),
     ])))),
   ]);
@@ -216,7 +217,7 @@ class _HomePageState extends State<HomePage> {
       Text('Drop tables & cabins',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
       const SizedBox(height:6),const Text('Choose a preset to add it to the floor. Move it wherever you want.'),
       const SizedBox(height:14),
-      GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:presets.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:3,childAspectRatio:1.12,crossAxisSpacing:10,mainAxisSpacing:10),itemBuilder:(ctx,i){final p=presets[i];return InkWell(borderRadius:BorderRadius.circular(14),onTap:()async{final kind=p['kind'] as String;final cap=p['capacity'] as int;final shape=p['shape'] as String;await AppDb.instance.addTable(hallId:hallId!,name:'${kind=='Cabin'?'C':'T'}${tables.length+1}',capacity:cap,shape:shape,kind:kind,x:30+(tables.length%4)*125,y:30+(tables.length~/4)*125);if(mounted){Navigator.pop(c);await refresh();}},child:Container(decoration:BoxDecoration(color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(14),border:Border.all(color:Theme.of(context).colorScheme.outlineVariant)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(p['kind']=='Cabin'?Icons.meeting_room_outlined:Icons.table_restaurant_outlined,size:27,color:Theme.of(context).colorScheme.primary),const SizedBox(height:7),Text(p['label'] as String,textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:11))])));}),
+      GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:presets.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:3,childAspectRatio:1.12,crossAxisSpacing:10,mainAxisSpacing:10),itemBuilder:(ctx,i){final p=presets[i];return InkWell(borderRadius:BorderRadius.circular(14),onTap:()async{final kind=p['kind'] as String;final cap=p['capacity'] as int;final shape=p['shape'] as String;await AppDb.instance.addTable(hallId:hallId!,name:'${kind=='Cabin'?'C':'T'}${tables.length+1}',capacity:cap,shape:shape,kind:kind,x:30+(tables.length%5)*150,y:30+(tables.length~/5)*150);if(mounted){Navigator.pop(c);await refresh();}},child:Container(decoration:BoxDecoration(color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(14),border:Border.all(color:Theme.of(context).colorScheme.outlineVariant)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(p['kind']=='Cabin'?Icons.meeting_room_outlined:Icons.table_restaurant_outlined,size:27,color:Theme.of(context).colorScheme.primary),const SizedBox(height:7),Text(p['label'] as String,textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:11))])));}),
       const SizedBox(height:10),SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:(){Navigator.pop(c);addTableDialog();},icon:const Icon(Icons.tune),label:const Text('Custom table / cabin'))),
     ]))));
   }
