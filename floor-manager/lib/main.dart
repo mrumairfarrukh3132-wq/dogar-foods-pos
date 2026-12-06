@@ -128,10 +128,11 @@ class _HomePageState extends State<HomePage> {
   double _tableHeight(Map<String,Object?> t)=>(t['height'] as num?)?.toDouble()??((t['shape']=='round'||t['shape']=='square')?_tableWidth(t):68.0+((t['capacity'] as int)>8?8:0));
 
   Widget _tableDraggable(Map<String,Object?> t) {
-    // The grab offset is kept in the table's unscaled local coordinates.
-    // LongPressDraggable owns the gesture arena, so a normal tap remains a tap
-    // while a one-second hold becomes a real drag.
+    // Track the pointer in floor-canvas coordinates. DraggableDetails.offset
+    // can refer to the feedback widget's anchor, so do not use it to position
+    // the table. Pointer position minus the original grab point is reliable.
     Offset grabOffset = Offset.zero;
+    Offset? latestCanvasPointer;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (event) => grabOffset = event.localPosition,
@@ -145,19 +146,26 @@ class _HomePageState extends State<HomePage> {
           child: _floorItem(t),
         ),
         childWhenDragging: Opacity(opacity: .25, child: _floorItem(t)),
-        onDragEnd: (details) async {
+        onDragUpdate: (details) {
           final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
-          if (render == null) return;
-          // DraggableDetails.offset is already the global top-left of the
-          // dragged table (the framework preserves the original grab point).
-          // Convert directly into the transformed floor canvas coordinates.
-          final tableTopLeft = render.globalToLocal(details.offset);
-          final nx = tableTopLeft.dx.clamp(0, 1400 - _tableWidth(t)).toDouble();
-          final ny = tableTopLeft.dy.clamp(0, 1000 - _tableHeight(t)).toDouble();
+          if (render != null) {
+            latestCanvasPointer = render.globalToLocal(details.globalPosition);
+          }
+        },
+        onDragEnd: (details) async {
+          final pointer = latestCanvasPointer;
+          if (pointer == null) return;
+          final nx = (pointer.dx - grabOffset.dx)
+              .clamp(0, 1400 - _tableWidth(t)).toDouble();
+          final ny = (pointer.dy - grabOffset.dy)
+              .clamp(0, 1000 - _tableHeight(t)).toDouble();
+          await AppDb.instance.moveTable(t['id'] as int, nx, ny);
           t['x'] = nx;
           t['y'] = ny;
-          if (mounted) setState(() {});
-          await AppDb.instance.moveTable(t['id'] as int, nx, ny);
+          latestCanvasPointer = null;
+          if (mounted) {
+            await refresh();
+          }
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
