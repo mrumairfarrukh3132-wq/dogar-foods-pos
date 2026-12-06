@@ -62,7 +62,9 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> addTableDialog() async {
     final name = TextEditingController(text: 'T${tables.length + 1}');
-    int capacity = 4;
+    final capacity = TextEditingController(text: '4');
+    final width = TextEditingController(text: '72');
+    final height = TextEditingController(text: '72');
     String kind = 'Table';
     String shape = 'round';
     await showDialog(context: context, builder: (dialogContext) => StatefulBuilder(
@@ -78,12 +80,10 @@ class _HomePageState extends State<HomePage> {
             onChanged: (v) => setDialog(() => kind = v ?? 'Table'),
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            value: capacity,
-            decoration: const InputDecoration(labelText: 'Seating capacity'),
-            items: [2, 4, 6, 8, 10, 12].map((n) => DropdownMenuItem(value: n, child: Text('$n persons'))).toList(),
-            onChanged: (v) => setDialog(() => capacity = v ?? 4),
-          ),
+          TextField(controller: capacity, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Number of persons (any number)')),
+          const SizedBox(height: 8),
+          TextField(controller: width, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Width (pixels)')),
+          TextField(controller: height, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Height (pixels)')),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: shape,
@@ -99,8 +99,11 @@ class _HomePageState extends State<HomePage> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
           FilledButton(onPressed: () async {
-            if (name.text.trim().isNotEmpty && hallId != null) {
-              await AppDb.instance.addTable(hallId: hallId!, name: name.text.trim(), capacity: capacity, shape: shape, kind: kind, x: 24 + (tables.length % 4) * 110, y: 24 + (tables.length ~/ 4) * 110);
+            final seats = int.tryParse(capacity.text);
+            final w = double.tryParse(width.text);
+            final h = double.tryParse(height.text);
+            if (name.text.trim().isNotEmpty && hallId != null && seats != null && seats > 0 && w != null && h != null && w >= 44 && h >= 44) {
+              await AppDb.instance.addTable(hallId: hallId!, name: name.text.trim(), capacity: seats, shape: shape, kind: kind, width: w, height: h, x: 24 + (tables.length % 4) * 110, y: 24 + (tables.length ~/ 4) * 110);
               if (mounted) { Navigator.pop(dialogContext); await refresh(); }
             }
           }, child: const Text('Add to floor')),
