@@ -34,6 +34,26 @@ jobs:
           sed -i 's/applicationId = ".*"/applicationId = "com.dogarfoods.pos"/' android/app/build.gradle.kts
           sed -i 's/namespace = ".*"/namespace = "com.dogarfoods.pos"/' android/app/build.gradle.kts
           find android/app/src/main/kotlin -name MainActivity.kt -exec sed -i 's/^package .*/package com.dogarfoods.pos/' {} +
+      - name: Install native Bluetooth KOT bridge
+        working-directory: mobile
+        run: |
+          find android/app/src/main/kotlin -name MainActivity.kt -delete
+          mkdir -p android/app/src/main/kotlin/com/dogarfoods/pos
+          cp android-pos-bridge/MainActivity.kt android/app/src/main/kotlin/com/dogarfoods/pos/MainActivity.kt
+          python - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          permissions = """    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+              <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+          """
+          if "android.permission.BLUETOOTH_CONNECT" not in content:
+              content = content.replace("    <application", permissions + "    <application", 1)
+          manifest.write_text(content)
+          PY
       - name: Install dependencies
         working-directory: mobile
         run: flutter pub get
