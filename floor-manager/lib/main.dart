@@ -33,6 +33,7 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   String role = 'Owner';
   bool loading = true;
+  final GlobalKey _floorCanvasKey = GlobalKey();
 
   @override
   void initState() { super.initState(); refresh(); }
@@ -60,8 +61,68 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> addTableDialog() async {
-    final name=TextEditingController(text:'T${tables.length+1}'); final cap=TextEditingController(text:'4');
-    await showDialog(context:context,builder:(c)=>AlertDialog(title:const Text('Add table'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'Table / cabin name')),TextField(controller:cap,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Seating capacity'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),FilledButton(onPressed:()async{final n=int.tryParse(cap.text)??4;if(name.text.trim().isNotEmpty&&hallId!=null){await AppDb.instance.addTable(hallId:hallId!,name:name.text.trim(),capacity:n,shape:'round',x:24+(tables.length%4)*88,y:24+(tables.length~/4)*100);if(mounted){Navigator.pop(c);await refresh();}}},child:const Text('Add'))]));
+    final name = TextEditingController(text: 'T${tables.length + 1}');
+    int capacity = 4;
+    String kind = 'Table';
+    String shape = 'round';
+    await showDialog(context: context, builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialog) => AlertDialog(
+        title: const Text('Add table or private cabin'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: kind,
+            decoration: const InputDecoration(labelText: 'Item type'),
+            items: const [DropdownMenuItem(value: 'Table', child: Text('Dining table')), DropdownMenuItem(value: 'Cabin', child: Text('Private cabin'))],
+            onChanged: (v) => setDialog(() => kind = v ?? 'Table'),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            value: capacity,
+            decoration: const InputDecoration(labelText: 'Seating capacity'),
+            items: [2, 4, 6, 8, 10, 12].map((n) => DropdownMenuItem(value: n, child: Text('$n persons'))).toList(),
+            onChanged: (v) => setDialog(() => capacity = v ?? 4),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: shape,
+            decoration: const InputDecoration(labelText: 'Shape'),
+            items: const [
+              DropdownMenuItem(value: 'round', child: Text('Round')),
+              DropdownMenuItem(value: 'square', child: Text('Square')),
+              DropdownMenuItem(value: 'rectangle', child: Text('Rectangle')),
+            ],
+            onChanged: (v) => setDialog(() => shape = v ?? 'round'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () async {
+            if (name.text.trim().isNotEmpty && hallId != null) {
+              await AppDb.instance.addTable(hallId: hallId!, name: name.text.trim(), capacity: capacity, shape: shape, kind: kind, x: 24 + (tables.length % 4) * 110, y: 24 + (tables.length ~/ 4) * 110);
+              if (mounted) { Navigator.pop(dialogContext); await refresh(); }
+            }
+          }, child: const Text('Add to floor')),
+        ],
+      ),
+    ));
+  }
+
+  Future<void> dropCatalogItem(Map<String, Object?> item, Offset globalOffset) async {
+    final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
+    if (render == null || hallId == null) return;
+    final local = render.globalToLocal(globalOffset);
+    final capacity = item['capacity'] as int;
+    final kind = item['kind'] as String;
+    final shape = item['shape'] as String;
+    final name = '${kind == 'Cabin' ? 'Cabin' : 'T'}${tables.length + 1}';
+    await AppDb.instance.addTable(
+      hallId: hallId!, name: name, capacity: capacity, shape: shape, kind: kind,
+      x: (local.dx - 40).clamp(0, 820).toDouble(),
+      y: (local.dy - 40).clamp(0, 570).toDouble(),
+    );
+    await refresh();
   }
 
   Future<void> tableActions(Map<String,Object?> t) async {
@@ -116,12 +177,121 @@ class _HomePageState extends State<HomePage> {
     ]));
   }
 
-  Widget floorPlan()=>Column(children:[
-    Padding(padding:const EdgeInsets.all(12),child:Wrap(spacing:10,runSpacing:8,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
-    Expanded(child:LayoutBuilder(builder:(c,box)=>InteractiveViewer(minScale:.5,maxScale:2.5,boundaryMargin:const EdgeInsets.all(100),child:SizedBox(width:900,height:650,child:Stack(children:[
-      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(onTap:()=>tableActions(t),onPanUpdate:(d)async{final nx=((t['x'] as num).toDouble()+d.delta.dx).clamp(0,820).toDouble();final ny=((t['y'] as num).toDouble()+d.delta.dy).clamp(0,570).toDouble();await AppDb.instance.moveTable(t['id'] as int,nx,ny);await refresh();},child:Container(width:76,height:76,decoration:BoxDecoration(color:statusColor(t['status'] as String).withOpacity(.16),border:Border.all(color:statusColor(t['status'] as String),width:2),borderRadius:BorderRadius.circular(t['shape']=='round'?50:12)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(t['name'] as String,style:const TextStyle(fontWeight:FontWeight.bold)),Text('${t['capacity']} seats',style:const TextStyle(fontSize:10)),if(t['status']=='Occupied'&&t['started_at']!=null) OccupancyClock(startedAt:t['started_at'] as String)])))),
-    ]))))),
-  ]);
+  Widget floorPlan() => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('TABLE & CABIN LIBRARY', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          const Text('Hold an item and drag it onto the floor plan.', style: TextStyle(fontSize: 12)),
+          const SizedBox(height: 8),
+          SizedBox(height: 112, child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              _catalogTile('4 Person', 'Round table', 4, 'Table', 'round', 62, 62),
+              _catalogTile('6 Person', 'Square table', 6, 'Table', 'square', 74, 74),
+              _catalogTile('8 Person', 'Large table', 8, 'Table', 'rectangle', 94, 68),
+              _catalogTile('10 Person', 'Long table', 10, 'Table', 'rectangle', 104, 70),
+              _catalogTile('2 Person', 'Small cabin', 2, 'Cabin', 'square', 70, 70),
+              _catalogTile('4 Person', 'Medium cabin', 4, 'Cabin', 'rectangle', 88, 68),
+              _catalogTile('6 Person', 'Large cabin', 6, 'Cabin', 'rectangle', 100, 74),
+            ],
+          )),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        child: Wrap(spacing: 10, runSpacing: 6, children: ['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [CircleAvatar(radius: 5, backgroundColor: statusColor(s)), const SizedBox(width: 4), Text(s, style: const TextStyle(fontSize: 11))],
+        )).toList()),
+      ),
+      Expanded(child: InteractiveViewer(
+        minScale: .5, maxScale: 2.5, boundaryMargin: const EdgeInsets.all(100),
+        child: DragTarget<Map<String, Object?>>(
+          onAcceptWithDetails: (details) => dropCatalogItem(details.data, details.offset),
+          builder: (context, candidates, rejected) => Container(
+            key: _floorCanvasKey,
+            width: 900, height: 650,
+            color: candidates.isNotEmpty ? Colors.amber.withOpacity(.10) : Colors.transparent,
+            child: Stack(children: [
+              for (final t in tables)
+                Positioned(
+                  left: (t['x'] as num).toDouble(),
+                  top: (t['y'] as num).toDouble(),
+                  child: GestureDetector(
+                    onTap: () => tableActions(t),
+                    onPanUpdate: (d) async {
+                      final nx = ((t['x'] as num).toDouble() + d.delta.dx).clamp(0, 820).toDouble();
+                      final ny = ((t['y'] as num).toDouble() + d.delta.dy).clamp(0, 570).toDouble();
+                      await AppDb.instance.moveTable(t['id'] as int, nx, ny);
+                      await refresh();
+                    },
+                    child: _floorItem(t),
+                  ),
+                ),
+              if (candidates.isNotEmpty)
+                const Positioned(left: 300, top: 300, child: Card(child: Padding(padding: EdgeInsets.all(12), child: Text('Drop table here')))),
+            ]),
+          ),
+        ),
+      )),
+    ],
+  );
+
+  Widget _catalogTile(String title, String subtitle, int capacity, String kind, String shape, double width, double height) {
+    final data = <String, Object?>{'capacity': capacity, 'kind': kind, 'shape': shape};
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: Draggable<Map<String, Object?>>(
+        data: data,
+        feedback: Material(
+          color: Colors.transparent,
+          child: _shapePreview(width, height, shape, capacity, kind),
+        ),
+        childWhenDragging: Opacity(opacity: .35, child: _shapePreview(width, height, shape, capacity, kind)),
+        child: SizedBox(width: 112, child: Column(children: [
+          _shapePreview(width * .72, height * .72, shape, capacity, kind),
+          const SizedBox(height: 4),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+          Text(subtitle, style: const TextStyle(fontSize: 10), textAlign: TextAlign.center),
+        ])),
+      ),
+    );
+  }
+
+  Widget _shapePreview(double width, double height, String shape, int capacity, String kind) => Container(
+    width: width, height: height,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      border: Border.all(color: Theme.of(context).colorScheme.primary, width: 1.5),
+      borderRadius: BorderRadius.circular(shape == 'round' ? 100 : shape == 'square' ? 10 : 8),
+    ),
+    child: Center(child: Text(kind == 'Cabin' ? 'C\n$capacity' : '$capacity', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+  );
+
+  Widget _floorItem(Map<String, Object?> t) {
+    final capacity = t['capacity'] as int;
+    final kind = (t['kind'] as String?) ?? 'Table';
+    final shape = t['shape'] as String;
+    final width = capacity <= 4 ? 66.0 : capacity <= 6 ? 78.0 : capacity <= 8 ? 94.0 : 108.0;
+    final height = shape == 'round' || shape == 'square' ? width : 68.0 + (capacity > 8 ? 8 : 0);
+    return Container(
+      width: width, height: height,
+      decoration: BoxDecoration(
+        color: statusColor(t['status'] as String).withOpacity(.16),
+        border: Border.all(color: statusColor(t['status'] as String), width: 2),
+        borderRadius: BorderRadius.circular(shape == 'round' ? 100 : shape == 'square' ? 10 : 8),
+      ),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text(t['name'] as String, style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text('$capacity seats', style: const TextStyle(fontSize: 10)),
+        if (kind == 'Cabin') const Text('PRIVATE', style: TextStyle(fontSize: 8, letterSpacing: 1)),
+        if (t['status'] == 'Occupied' && t['started_at'] != null) OccupancyClock(startedAt: t['started_at'] as String),
+      ]),
+    );
+  }
 
   Widget reservations()=>FutureBuilder<List<Map<String,Object?>>>(future:AppDb.instance.reservations(),builder:(c,s){final rows=s.data??[];return ListView(padding:const EdgeInsets.all(16),children:[FilledButton.icon(onPressed:()=>reservationDialog(null),icon:const Icon(Icons.add),label:const Text('New reservation')),const SizedBox(height:12),...rows.map((r)=>Card(child:ListTile(leading:const Icon(Icons.event_available),title:Text(r['guest'] as String),subtitle:Text('${r['phone']} • ${DateFormat('dd MMM, hh:mm a').format(DateTime.parse(r['reserved_at'] as String).toLocal())}'),trailing:Text('${r['status']}'))))]);});
 
