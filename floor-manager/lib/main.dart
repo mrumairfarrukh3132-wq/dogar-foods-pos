@@ -35,6 +35,9 @@ class _HomePageState extends State<HomePage> {
   bool loading = true;
   final GlobalKey _floorCanvasKey = GlobalKey();
   final TransformationController _floorTransform = TransformationController();
+  int? _dragPointer;
+  DateTime? _pointerDownAt;
+  bool _isDraggingTable = false;
 
   @override
   void initState() { super.initState(); refresh(); }
@@ -210,8 +213,8 @@ class _HomePageState extends State<HomePage> {
       FilledButton.icon(onPressed:addTableDialog,icon:const Icon(Icons.add),label:const Text('Add Table')),
     ])),
     Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(spacing:10,runSpacing:6,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
-    Expanded(child:InteractiveViewer(transformationController:_floorTransform,constrained:false,minScale:.45,maxScale:2.5,boundaryMargin:const EdgeInsets.all(220),child:Container(key:_floorCanvasKey,width:1400,height:1000,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
-      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(behavior:HitTestBehavior.opaque,onTapUp:(details)=>tableActions(t,details.globalPosition),onLongPressMoveUpdate:(d){final render=_floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;if(render==null)return;final local=render.globalToLocal(d.globalPosition);final nx=(local.dx-_tableWidth(t)/2).clamp(0,1400-_tableWidth(t)).toDouble();final ny=(local.dy-_tableHeight(t)/2).clamp(0,1000-_tableHeight(t)).toDouble();t['x']=nx;t['y']=ny;if(mounted)setState((){});},onLongPressEnd:(d){AppDb.instance.moveTable(t['id'] as int,(t['x'] as num).toDouble(),(t['y'] as num).toDouble());},child:_floorItem(t))),
+    Expanded(child:InteractiveViewer(transformationController:_floorTransform,panEnabled:false,scaleEnabled:true,constrained:false,minScale:.45,maxScale:2.5,boundaryMargin:const EdgeInsets.all(220),child:Container(key:_floorCanvasKey,width:1400,height:1000,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
+      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:Listener(behavior:HitTestBehavior.opaque,onPointerDown:(e){_dragPointer=e.pointer;_pointerDownAt=DateTime.now();_isDraggingTable=false;},onPointerMove:(e){if(_dragPointer!=e.pointer||_pointerDownAt==null)return;if(!_isDraggingTable&&DateTime.now().difference(_pointerDownAt!)>=const Duration(milliseconds:350)){_isDraggingTable=true;}if(!_isDraggingTable)return;final render=_floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;if(render==null)return;final local=render.globalToLocal(e.position);final nx=(local.dx-_tableWidth(t)/2).clamp(0,1400-_tableWidth(t)).toDouble();final ny=(local.dy-_tableHeight(t)/2).clamp(0,1000-_tableHeight(t)).toDouble();t['x']=nx;t['y']=ny;if(mounted)setState((){});},onPointerUp:(e){if(_dragPointer==e.pointer&&_isDraggingTable){AppDb.instance.moveTable(t['id'] as int,(t['x'] as num).toDouble(),(t['y'] as num).toDouble());}if(_dragPointer==e.pointer){_dragPointer=null;_pointerDownAt=null;_isDraggingTable=false;}},onPointerCancel:(e){_dragPointer=null;_pointerDownAt=null;_isDraggingTable=false;},child:GestureDetector(behavior:HitTestBehavior.opaque,onTapUp:(details){if(!_isDraggingTable)tableActions(t,details.globalPosition);},child:_floorItem(t)))),
       if(tables.isEmpty) const Center(child:Text('No tables yet. Tap Add Table or Drop Tables.',textAlign:TextAlign.center)),
     ])))),
   ]);
