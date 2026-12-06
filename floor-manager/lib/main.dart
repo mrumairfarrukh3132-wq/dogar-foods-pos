@@ -108,7 +108,7 @@ class _HomePageState extends State<HomePage> {
   Widget dashboard(){
     final stats=[('Total tables',tables.length,Colors.blueGrey),('Available',count('Available'),Colors.green),('Reserved',count('Reserved'),Colors.blue),('Occupied',count('Occupied'),Colors.red),('Cleaning',count('Cleaning'),Colors.orange),('Out of service',count('Out of Service'),Colors.grey)];
     return RefreshIndicator(onRefresh:refresh,child:ListView(padding:const EdgeInsets.all(16),children:[
-      Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff30271b),Color(0xff80602b)]),borderRadius:BorderRadius.circular(22)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('DOGAR FOODS & SAJJI',style:TextStyle(color:Colors.white70,letterSpacing:2)),SizedBox(height:8),Text('Floor overview',style:TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),Text('Fully offline • Data stays on this device',style:TextStyle(color:Colors.white70))]),
+      Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff30271b),Color(0xff80602b)]),borderRadius:BorderRadius.circular(22)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('DOGAR FOODS & SAJJI',style:TextStyle(color:Colors.white70,letterSpacing:2)),SizedBox(height:8),Text('Floor overview',style:TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),Text('Fully offline • Data stays on this device',style:TextStyle(color:Colors.white70))])),
       const SizedBox(height:16),
       SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:halls.map((h)=>Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text('${h['name']}'),selected:hallId==h['id'],onSelected:(_){setState(()=>hallId=h['id'] as int);refresh();}))).toList())),
       GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:stats.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:1.65,crossAxisSpacing:12,mainAxisSpacing:12),itemBuilder:(c,i){final s=stats[i];return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(Icons.circle,color:s.$3),Text('${s.$2}',style:const TextStyle(fontSize:28,fontWeight:FontWeight.bold)),Text(s.$1)])));}),
@@ -125,7 +125,46 @@ class _HomePageState extends State<HomePage> {
 
   Widget reservations()=>FutureBuilder<List<Map<String,Object?>>>(future:AppDb.instance.reservations(),builder:(c,s){final rows=s.data??[];return ListView(padding:const EdgeInsets.all(16),children:[FilledButton.icon(onPressed:()=>reservationDialog(null),icon:const Icon(Icons.add),label:const Text('New reservation')),const SizedBox(height:12),...rows.map((r)=>Card(child:ListTile(leading:const Icon(Icons.event_available),title:Text(r['guest'] as String),subtitle:Text('${r['phone']} • ${DateFormat('dd MMM, hh:mm a').format(DateTime.parse(r['reserved_at'] as String).toLocal())}'),trailing:Text('${r['status']}'))))]);});
 
-  Widget waitlist()=>Column(children:[Padding(padding:const EdgeInsets.all(16),child:FilledButton.icon(onPressed:addWaitDialog,icon:const Icon(Icons.person_add),label:const Text('Add waiting guest'))),Expanded(child:FutureBuilder<List<Map<String,Object?>>>(future:AppDb.instance.waitlist(),builder:(c,s)=>ListView(children:(s.data??[]).map((w)=>Card(child:ListTile(title:Text(w['guest'] as String),subtitle:Text('${w['pax']} guests • waiting since ${DateFormat('hh:mm a').format(DateTime.parse(w['created_at'] as String).toLocal())}'),trailing:IconButton(icon:const Icon(Icons.check_circle),onPressed:()async{await AppDb.instance.removeWait(w['id'] as int);setState((){});}))).toList())))]);
+  Widget waitlist() => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: FilledButton.icon(
+          onPressed: addWaitDialog,
+          icon: const Icon(Icons.person_add),
+          label: const Text('Add waiting guest'),
+        ),
+      ),
+      Expanded(
+        child: FutureBuilder<List<Map<String, Object?>>>(
+          future: AppDb.instance.waitlist(),
+          builder: (context, snapshot) {
+            final rows = snapshot.data ?? [];
+            if (rows.isEmpty) {
+              return const Center(child: Text('No guests waiting'));
+            }
+            return ListView(
+              children: rows.map((w) => Card(
+                child: ListTile(
+                  title: Text(w['guest'] as String),
+                  subtitle: Text(
+                    '${w['pax']} guests • waiting since ${DateFormat('hh:mm a').format(DateTime.parse(w['created_at'] as String).toLocal())}',
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.check_circle),
+                    onPressed: () async {
+                      await AppDb.instance.removeWait(w['id'] as int);
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ),
+              )).toList(),
+            );
+          },
+        ),
+      ),
+    ],
+  );
 
   Future<void> addWaitDialog() async {
     final n=TextEditingController();final p=TextEditingController();final pax=TextEditingController(text:'2');
