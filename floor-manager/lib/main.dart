@@ -35,6 +35,7 @@ class _HomePageState extends State<HomePage> {
   bool loading = true;
   final GlobalKey _floorCanvasKey = GlobalKey();
   final TransformationController _floorTransform = TransformationController();
+  final Map<int, Offset> _dragPositions = {};
 
   @override
   void initState() { super.initState(); refresh(); }
@@ -128,51 +129,47 @@ class _HomePageState extends State<HomePage> {
   double _tableHeight(Map<String,Object?> t)=>(t['height'] as num?)?.toDouble()??((t['shape']=='round'||t['shape']=='square')?_tableWidth(t):68.0+((t['capacity'] as int)>8?8:0));
 
   Widget _tableDraggable(Map<String,Object?> t) {
-    // Track the pointer in floor-canvas coordinates. DraggableDetails.offset
-    // can refer to the feedback widget's anchor, so do not use it to position
-    // the table. Pointer position minus the original grab point is reliable.
-    Offset grabOffset = Offset.zero;
-    Offset? latestCanvasPointer;
-    return Listener(
+    final id = t['id'] as int;
+    Offset? grabOffset;
+
+    return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: (event) => grabOffset = event.localPosition,
-      child: LongPressDraggable<Map<String,Object?>>(
-        data: t,
-        delay: const Duration(seconds: 1),
-        maxSimultaneousDrags: 1,
-        feedback: Material(
-          color: Colors.transparent,
-          elevation: 8,
-          child: _floorItem(t),
-        ),
-        childWhenDragging: Opacity(opacity: .25, child: _floorItem(t)),
-        onDragUpdate: (details) {
-          final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
-          if (render != null) {
-            latestCanvasPointer = render.globalToLocal(details.globalPosition);
-          }
-        },
-        onDragEnd: (details) async {
-          final pointer = latestCanvasPointer;
-          if (pointer == null) return;
-          final nx = (pointer.dx - grabOffset.dx)
-              .clamp(0, 1400 - _tableWidth(t)).toDouble();
-          final ny = (pointer.dy - grabOffset.dy)
-              .clamp(0, 1000 - _tableHeight(t)).toDouble();
-          await AppDb.instance.moveTable(t['id'] as int, nx, ny);
-          t['x'] = nx;
-          t['y'] = ny;
-          latestCanvasPointer = null;
-          if (mounted) {
-            await refresh();
-          }
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (details) => tableActions(t, details.globalPosition),
-          child: _floorItem(t),
-        ),
-      ),
+      onTapUp: (details) => tableActions(t, details.globalPosition),
+      onPanStart: (details) {
+        final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
+        if (render == null) return;
+        // Keep the exact point grabbed, so the table stays under the finger.
+        grabOffset = details.localPosition;
+        setState(() => _dragPositions[id] = Offset(
+          (t['x'] as num).toDouble(),
+          (t['y'] as num).toDouble(),
+        ));
+      },
+      onPanUpdate: (details) {
+        final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
+        final grab = grabOffset;
+        if (render == null || grab == null) return;
+        // globalToLocal accounts for the InteractiveViewer zoom transform.
+        final pointer = render.globalToLocal(details.globalPosition);
+        final next = Offset(
+          (pointer.dx - grab.dx).clamp(0.0, 1400.0 - _tableWidth(t)),
+          (pointer.dy - grab.dy).clamp(0.0, 1000.0 - _tableHeight(t)),
+        );
+        setState(() => _dragPositions[id] = next);
+      },
+      onPanEnd: (_) async {
+        final position = _dragPositions[id];
+        grabOffset = null;
+        if (position == null) return;
+        await AppDb.instance.moveTable(id, position.dx, position.dy);
+        t['x'] = position.dx;
+        t['y'] = position.dy;
+      },
+      onPanCancel: () {
+        grabOffset = null;
+        setState(() => _dragPositions.remove(id));
+      },
+      child: _floorItem(t),
     );
   }
 
@@ -279,13 +276,13 @@ class _HomePageState extends State<HomePage> {
 
   Widget floorPlan() => Column(children:[
     Padding(padding:const EdgeInsets.fromLTRB(12,10,12,8),child:Wrap(alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,spacing:8,runSpacing:8,children:[
-      Text('FLOOR PLAN  •  Press & hold to move',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w800)),
+      Text('FLOOR PLAN  •  Touch and drag to move',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w800)),
       OutlinedButton.icon(onPressed:showDropTables,icon:const Icon(Icons.dashboard_customize_outlined),label:const Text('Drop Tables')),
       FilledButton.icon(onPressed:addTableDialog,icon:const Icon(Icons.add),label:const Text('Add Table')),
     ])),
     Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(spacing:10,runSpacing:6,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
     Expanded(child:InteractiveViewer(transformationController:_floorTransform,panEnabled:false,scaleEnabled:true,constrained:false,minScale:.45,maxScale:2.5,boundaryMargin:const EdgeInsets.all(220),child:Container(key:_floorCanvasKey,width:1400,height:1000,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
-      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:_tableDraggable(t)),
+      for(final t in tables) Positioned(left:_dragPositions[t['id'] as int]?.dx ?? (t['x'] as num).toDouble(),top:_dragPositions[t['id'] as int]?.dy ?? (t['y'] as num).toDouble(),child:_tableDraggable(t)),
       if(tables.isEmpty) const Center(child:Text('No tables yet. Tap Add Table or Drop Tables.',textAlign:TextAlign.center)),
     ])))),
   ]);
