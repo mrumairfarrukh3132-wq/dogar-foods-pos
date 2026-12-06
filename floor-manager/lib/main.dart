@@ -35,10 +35,6 @@ class _HomePageState extends State<HomePage> {
   bool loading = true;
   final GlobalKey _floorCanvasKey = GlobalKey();
   final TransformationController _floorTransform = TransformationController();
-  int? _dragPointer;
-  DateTime? _pointerDownAt;
-  bool _isDraggingTable = false;
-  bool _suppressNextTableTap = false;
 
   @override
   void initState() { super.initState(); refresh(); }
@@ -130,6 +126,51 @@ class _HomePageState extends State<HomePage> {
   }
   double _tableWidth(Map<String,Object?> t)=>(t['width'] as num?)?.toDouble()??((t['capacity'] as int)<=4?66.0:(t['capacity'] as int)<=6?78.0:(t['capacity'] as int)<=8?94.0:108.0);
   double _tableHeight(Map<String,Object?> t)=>(t['height'] as num?)?.toDouble()??((t['shape']=='round'||t['shape']=='square')?_tableWidth(t):68.0+((t['capacity'] as int)>8?8:0));
+
+  Widget _tableDraggable(Map<String,Object?> t) {
+    // The grab offset is kept in the table's unscaled local coordinates.
+    // LongPressDraggable owns the gesture arena, so a normal tap remains a tap
+    // while a one-second hold becomes a real drag.
+    Offset grabOffset = Offset.zero;
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (event) => grabOffset = event.localPosition,
+      child: LongPressDraggable<Map<String,Object?>>(
+        data: t,
+        delay: const Duration(seconds: 1),
+        maxSimultaneousDrags: 1,
+        feedback: Builder(
+          builder: (context) => Transform.translate(
+            offset: Offset(-grabOffset.dx, -grabOffset.dy),
+            child: Material(
+              color: Colors.transparent,
+              elevation: 8,
+              child: _floorItem(t),
+            ),
+          ),
+        ),
+        childWhenDragging: Opacity(opacity: .25, child: _floorItem(t)),
+        onDragEnd: (details) async {
+          final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
+          if (render == null) return;
+          // details.offset is the feedback's global top-left; convert it back
+          // to floor-canvas coordinates and remove the original grab offset.
+          final pointer = render.globalToLocal(details.offset);
+          final nx = (pointer.dx - grabOffset.dx).clamp(0, 1400 - _tableWidth(t)).toDouble();
+          final ny = (pointer.dy - grabOffset.dy).clamp(0, 1000 - _tableHeight(t)).toDouble();
+          t['x'] = nx;
+          t['y'] = ny;
+          if (mounted) setState(() {});
+          await AppDb.instance.moveTable(t['id'] as int, nx, ny);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (details) => tableActions(t, details.globalPosition),
+          child: _floorItem(t),
+        ),
+      ),
+    );
+  }
 
   Future<void> dropCatalogItem(Map<String, Object?> item, Offset globalOffset) async {
     final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
@@ -240,7 +281,7 @@ class _HomePageState extends State<HomePage> {
     ])),
     Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(spacing:10,runSpacing:6,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
     Expanded(child:InteractiveViewer(transformationController:_floorTransform,panEnabled:false,scaleEnabled:true,constrained:false,minScale:.45,maxScale:2.5,boundaryMargin:const EdgeInsets.all(220),child:Container(key:_floorCanvasKey,width:1400,height:1000,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
-      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:Listener(behavior:HitTestBehavior.opaque,onPointerDown:(e){_dragPointer=e.pointer;_pointerDownAt=DateTime.now();_isDraggingTable=false;},onPointerMove:(e){if(_dragPointer!=e.pointer||_pointerDownAt==null)return;if(!_isDraggingTable&&DateTime.now().difference(_pointerDownAt!)>=const Duration(seconds:1)){_isDraggingTable=true;}if(!_isDraggingTable)return;final render=_floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;if(render==null)return;final local=render.globalToLocal(e.position);final nx=(local.dx-_tableWidth(t)/2).clamp(0,1400-_tableWidth(t)).toDouble();final ny=(local.dy-_tableHeight(t)/2).clamp(0,1000-_tableHeight(t)).toDouble();t['x']=nx;t['y']=ny;if(mounted)setState((){});},onPointerUp:(e){if(_dragPointer==e.pointer&&_isDraggingTable){_suppressNextTableTap=true;AppDb.instance.moveTable(t['id'] as int,(t['x'] as num).toDouble(),(t['y'] as num).toDouble());}if(_dragPointer==e.pointer){_dragPointer=null;_pointerDownAt=null;_isDraggingTable=false;}},onPointerCancel:(e){_dragPointer=null;_pointerDownAt=null;_isDraggingTable=false;},child:GestureDetector(behavior:HitTestBehavior.opaque,onTapUp:(details){if(_suppressNextTableTap){_suppressNextTableTap=false;return;}tableActions(t,details.globalPosition);},child:_floorItem(t)))),
+      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:_tableDraggable(t)),
       if(tables.isEmpty) const Center(child:Text('No tables yet. Tap Add Table or Drop Tables.',textAlign:TextAlign.center)),
     ])))),
   ]);
