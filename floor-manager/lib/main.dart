@@ -139,25 +139,21 @@ class _HomePageState extends State<HomePage> {
         data: t,
         delay: const Duration(seconds: 1),
         maxSimultaneousDrags: 1,
-        feedback: Builder(
-          builder: (context) => Transform.translate(
-            offset: Offset(-grabOffset.dx, -grabOffset.dy),
-            child: Material(
-              color: Colors.transparent,
-              elevation: 8,
-              child: _floorItem(t),
-            ),
-          ),
+        feedback: Material(
+          color: Colors.transparent,
+          elevation: 8,
+          child: _floorItem(t),
         ),
         childWhenDragging: Opacity(opacity: .25, child: _floorItem(t)),
         onDragEnd: (details) async {
           final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
           if (render == null) return;
-          // details.offset is the feedback's global top-left; convert it back
-          // to floor-canvas coordinates and remove the original grab offset.
-          final pointer = render.globalToLocal(details.offset);
-          final nx = (pointer.dx - grabOffset.dx).clamp(0, 1400 - _tableWidth(t)).toDouble();
-          final ny = (pointer.dy - grabOffset.dy).clamp(0, 1000 - _tableHeight(t)).toDouble();
+          // DraggableDetails.offset is already the global top-left of the
+          // dragged table (the framework preserves the original grab point).
+          // Convert directly into the transformed floor canvas coordinates.
+          final tableTopLeft = render.globalToLocal(details.offset);
+          final nx = tableTopLeft.dx.clamp(0, 1400 - _tableWidth(t)).toDouble();
+          final ny = tableTopLeft.dy.clamp(0, 1000 - _tableHeight(t)).toDouble();
           t['x'] = nx;
           t['y'] = ny;
           if (mounted) setState(() {});
