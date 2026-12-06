@@ -170,6 +170,31 @@ class _HomePageState extends State<HomePage> {
       if(ok==true){await AppDb.instance.deleteTable(id);await refresh();}
       return;
     }
+    if(selected=='Occupied' && t['status']!='Occupied'){
+      final guests=TextEditingController(text:'${t['capacity']}');
+      final seated=await showDialog<int>(context:context,builder:(c)=>AlertDialog(
+        title:Text('Seat guests at ${t['name']}'),
+        content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text('Enter the actual number of guests seated. Waiting list will reduce automatically.'),
+          const SizedBox(height:12),
+          TextField(controller:guests,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Guests seated',border:OutlineInputBorder())),
+        ]),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
+          FilledButton(onPressed:(){final n=int.tryParse(guests.text);if(n!=null&&n>0)Navigator.pop(c,n);},child:const Text('Confirm seating')),
+        ],
+      ));
+      if(seated==null||!mounted)return;
+      final consumed=await AppDb.instance.seatGuestsFromWaitlist(seated);
+      await AppDb.instance.setStatus(id,'Occupied');
+      await refresh();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${seated} guests seated • ${consumed} removed from waiting list')));
+      return;
+    }
+    if(selected=='Occupied' && t['status']=='Occupied'){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('This table is already occupied; waiting list was not changed again.')));
+      return;
+    }
     await AppDb.instance.setStatus(id,selected);
     await refresh();
   }
