@@ -109,6 +109,20 @@ class _HomePageState extends State<HomePage> {
     ));
   }
 
+  Future<void> editTableDialog(Map<String,Object?> t) async {
+    final id=t['id'] as int;final name=TextEditingController(text:t['name'] as String);final pax=TextEditingController(text:'${t['capacity']}');final w=TextEditingController(text:'${_tableWidth(t)}');final h=TextEditingController(text:'${_tableHeight(t)}');String shape=t['shape'] as String;String kind=(t['kind'] as String?)??'Table';
+    await showDialog(context:context,builder:(c)=>StatefulBuilder(builder:(c,setD)=>AlertDialog(title:Text('Edit ${t['name']}'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      TextField(controller:name,decoration:const InputDecoration(labelText:'Table name')),
+      TextField(controller:pax,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Number of persons')),
+      TextField(controller:w,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Width (pixels)')),
+      TextField(controller:h,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Height (pixels)')),
+      DropdownButtonFormField<String>(value:kind,decoration:const InputDecoration(labelText:'Type'),items:const [DropdownMenuItem(value:'Table',child:Text('Dining table')),DropdownMenuItem(value:'Cabin',child:Text('Private cabin'))],onChanged:(v)=>setD(()=>kind=v??'Table')),
+      DropdownButtonFormField<String>(value:shape,decoration:const InputDecoration(labelText:'Shape'),items:const [DropdownMenuItem(value:'round',child:Text('Round')),DropdownMenuItem(value:'square',child:Text('Square')),DropdownMenuItem(value:'rectangle',child:Text('Rectangle'))],onChanged:(v)=>setD(()=>shape=v??'round')),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),FilledButton(onPressed:()async{final cap=int.tryParse(pax.text);final width=double.tryParse(w.text);final height=double.tryParse(h.text);if(name.text.trim().isNotEmpty&&cap!=null&&cap>0&&width!=null&&height!=null&&width>=44&&height>=44){await AppDb.instance.updateTable(id,name:name.text.trim(),capacity:cap,shape:shape,kind:kind,width:width,height:height);if(mounted){Navigator.pop(c);await refresh();}}},child:const Text('Save changes'))])));
+  }
+  double _tableWidth(Map<String,Object?> t)=>(t['width'] as num?)?.toDouble()??((t['capacity'] as int)<=4?66.0:(t['capacity'] as int)<=6?78.0:(t['capacity'] as int)<=8?94.0:108.0);
+  double _tableHeight(Map<String,Object?> t)=>(t['height'] as num?)?.toDouble()??((t['shape']=='round'||t['shape']=='square')?_tableWidth(t):68.0+((t['capacity'] as int)>8?8:0));
+
   Future<void> dropCatalogItem(Map<String, Object?> item, Offset globalOffset) async {
     final render = _floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;
     if (render == null || hallId == null) return;
@@ -140,6 +154,7 @@ class _HomePageState extends State<HomePage> {
         OutlinedButton(onPressed:()async{await AppDb.instance.setStatus(id,'Available');if(mounted){Navigator.pop(c);await refresh();}},child:const Text('Set available')),
         OutlinedButton(onPressed:()async{await reservationDialog(id);if(mounted)Navigator.pop(c);},child:const Text('Reserve')),
       ]),
+      Wrap(spacing:8,children:[OutlinedButton.icon(onPressed:()async{Navigator.pop(c);await editTableDialog(t);},icon:const Icon(Icons.edit_outlined),label:const Text('Edit')),OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:Colors.red),onPressed:()async{final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Delete table?'),content:Text('Delete ${t['name']} permanently?'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));if(ok==true){await AppDb.instance.deleteTable(id);if(mounted){Navigator.pop(c);await refresh();}}},icon:const Icon(Icons.delete_outline),label:const Text('Delete'))]),
       const SizedBox(height:8)
     ]))));
   }
@@ -160,7 +175,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     if(loading)return const Scaffold(body:Center(child:CircularProgressIndicator()));
     final pages=[dashboard(),floorPlan(),reservations(),waitlist()];
-    return Scaffold(appBar:AppBar(title:const Text('DOGAR  •  FLOOR MANAGER',style:TextStyle(fontWeight:FontWeight.w800,letterSpacing:1)),actions:[PopupMenuButton<String>(initialValue:role,onSelected:(v)=>setState(()=>role=v),itemBuilder:(c)=>['Owner','Manager','GRO'].map((v)=>PopupMenuItem(value:v,child:Text(v))).toList(),icon:const Icon(Icons.badge_outlined))]),
+    return Scaffold(appBar:AppBar(title:const Text('DOGAR FLOOR MANAGER',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:19,fontWeight:FontWeight.w800,letterSpacing:.5)),centerTitle:false,actions:[PopupMenuButton<String>(initialValue:role,onSelected:(v)=>setState(()=>role=v),itemBuilder:(c)=>['Owner','Manager','GRO'].map((v)=>PopupMenuItem(value:v,child:Text(v))).toList(),icon:const Icon(Icons.badge_outlined))]),
       body:pages[tab],
       floatingActionButton:tab==1?FloatingActionButton.extended(onPressed:addTableDialog,icon:const Icon(Icons.add),label:const Text('Add table')):tab==0?FloatingActionButton(onPressed:addHallDialog,child:const Icon(Icons.add)):null,
       bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:const [NavigationDestination(icon:Icon(Icons.dashboard_outlined),label:'Dashboard'),NavigationDestination(icon:Icon(Icons.grid_view),label:'Floor plan'),NavigationDestination(icon:Icon(Icons.event),label:'Bookings'),NavigationDestination(icon:Icon(Icons.people_outline),label:'Waitlist')]));
@@ -172,73 +187,36 @@ class _HomePageState extends State<HomePage> {
       Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xff30271b),Color(0xff80602b)]),borderRadius:BorderRadius.circular(22)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('DOGAR FOODS & SAJJI',style:TextStyle(color:Colors.white70,letterSpacing:2)),SizedBox(height:8),Text('Floor overview',style:TextStyle(color:Colors.white,fontSize:26,fontWeight:FontWeight.bold)),Text('Fully offline • Data stays on this device',style:TextStyle(color:Colors.white70))])),
       const SizedBox(height:16),
       SizedBox(height:46,child:ListView(scrollDirection:Axis.horizontal,children:halls.map((h)=>Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text('${h['name']}'),selected:hallId==h['id'],onSelected:(_){setState(()=>hallId=h['id'] as int);refresh();}))).toList())),
-      GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:stats.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:1.65,crossAxisSpacing:12,mainAxisSpacing:12),itemBuilder:(c,i){final s=stats[i];return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Icon(Icons.circle,color:s.$3),Text('${s.$2}',style:const TextStyle(fontSize:28,fontWeight:FontWeight.bold)),Text(s.$1)])));}),
+      GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:stats.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:2,childAspectRatio:1.28,crossAxisSpacing:12,mainAxisSpacing:12),itemBuilder:(c,i){final s=stats[i];return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisAlignment:MainAxisAlignment.center,children:[Icon(Icons.circle,color:s.$3,size:20),const SizedBox(height:8),Text('${s.$2}',style:const TextStyle(fontSize:26,height:1,fontWeight:FontWeight.w800)),const SizedBox(height:5),Text(s.$1,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:13,height:1.1))])));}),
       const SizedBox(height:16),Text('Hall: ${halls.firstWhere((h)=>h['id']==hallId)['floor_name']}',style:Theme.of(context).textTheme.titleMedium),
     ]));
   }
 
-  Widget floorPlan() => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('TABLE & CABIN LIBRARY', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          const Text('Hold an item and drag it onto the floor plan.', style: TextStyle(fontSize: 12)),
-          const SizedBox(height: 8),
-          SizedBox(height: 112, child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              _catalogTile('4 Person', 'Round table', 4, 'Table', 'round', 62, 62),
-              _catalogTile('6 Person', 'Square table', 6, 'Table', 'square', 74, 74),
-              _catalogTile('8 Person', 'Large table', 8, 'Table', 'rectangle', 94, 68),
-              _catalogTile('10 Person', 'Long table', 10, 'Table', 'rectangle', 104, 70),
-              _catalogTile('2 Person', 'Small cabin', 2, 'Cabin', 'square', 70, 70),
-              _catalogTile('4 Person', 'Medium cabin', 4, 'Cabin', 'rectangle', 88, 68),
-              _catalogTile('6 Person', 'Large cabin', 6, 'Cabin', 'rectangle', 100, 74),
-            ],
-          )),
-        ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        child: Wrap(spacing: 10, runSpacing: 6, children: ['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [CircleAvatar(radius: 5, backgroundColor: statusColor(s)), const SizedBox(width: 4), Text(s, style: const TextStyle(fontSize: 11))],
-        )).toList()),
-      ),
-      Expanded(child: InteractiveViewer(
-        minScale: .5, maxScale: 2.5, boundaryMargin: const EdgeInsets.all(100),
-        child: DragTarget<Map<String, Object?>>(
-          onAcceptWithDetails: (details) => dropCatalogItem(details.data, details.offset),
-          builder: (context, candidates, rejected) => Container(
-            key: _floorCanvasKey,
-            width: 900, height: 650,
-            color: candidates.isNotEmpty ? Colors.amber.withOpacity(.10) : Colors.transparent,
-            child: Stack(children: [
-              for (final t in tables)
-                Positioned(
-                  left: (t['x'] as num).toDouble(),
-                  top: (t['y'] as num).toDouble(),
-                  child: GestureDetector(
-                    onTap: () => tableActions(t),
-                    onPanUpdate: (d) async {
-                      final nx = ((t['x'] as num).toDouble() + d.delta.dx).clamp(0, 820).toDouble();
-                      final ny = ((t['y'] as num).toDouble() + d.delta.dy).clamp(0, 570).toDouble();
-                      await AppDb.instance.moveTable(t['id'] as int, nx, ny);
-                      await refresh();
-                    },
-                    child: _floorItem(t),
-                  ),
-                ),
-              if (candidates.isNotEmpty)
-                const Positioned(left: 300, top: 300, child: Card(child: Padding(padding: EdgeInsets.all(12), child: Text('Drop table here')))),
-            ]),
-          ),
-        ),
-      )),
-    ],
-  );
+  Widget floorPlan() => Column(children:[
+    Padding(padding:const EdgeInsets.fromLTRB(12,10,12,8),child:Wrap(alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,spacing:8,runSpacing:8,children:[
+      Text('FLOOR PLAN',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w800)),
+      OutlinedButton.icon(onPressed:showDropTables,icon:const Icon(Icons.dashboard_customize_outlined),label:const Text('Drop Tables')),
+      FilledButton.icon(onPressed:addTableDialog,icon:const Icon(Icons.add),label:const Text('Add Table')),
+    ])),
+    Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(spacing:10,runSpacing:6,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
+    Expanded(child:InteractiveViewer(minScale:.5,maxScale:2.5,boundaryMargin:const EdgeInsets.all(100),child:Container(key:_floorCanvasKey,width:900,height:650,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
+      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(onTap:()=>tableActions(t),onPanUpdate:(d)async{final nx=((t['x'] as num).toDouble()+d.delta.dx).clamp(0,820).toDouble();final ny=((t['y'] as num).toDouble()+d.delta.dy).clamp(0,570).toDouble();t['x']=nx;t['y']=ny;await AppDb.instance.moveTable(t['id'] as int,nx,ny);if(mounted)setState((){});},child:_floorItem(t))),
+      if(tables.isEmpty) const Center(child:Text('No tables yet. Tap Add Table or Drop Tables.',textAlign:TextAlign.center)),
+    ])))),
+  ]);
+
+  Future<void> showDropTables() async {
+    final presets=<Map<String,Object?>>[
+      {'label':'2 Person','kind':'Table','capacity':2,'shape':'round'},{'label':'4 Person','kind':'Table','capacity':4,'shape':'round'},{'label':'6 Person','kind':'Table','capacity':6,'shape':'square'},{'label':'8 Person','kind':'Table','capacity':8,'shape':'rectangle'},{'label':'10 Person','kind':'Table','capacity':10,'shape':'rectangle'},{'label':'12 Person','kind':'Table','capacity':12,'shape':'rectangle'},{'label':'2 Person Cabin','kind':'Cabin','capacity':2,'shape':'square'},{'label':'4 Person Cabin','kind':'Cabin','capacity':4,'shape':'rectangle'},{'label':'6 Person Cabin','kind':'Cabin','capacity':6,'shape':'rectangle'},
+    ];
+    await showModalBottomSheet(context:context,isScrollControlled:true,showDragHandle:true,builder:(c)=>SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(16,8,16,20),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('Drop tables & cabins',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold)),
+      const SizedBox(height:6),const Text('Choose a preset to add it to the floor. Move it wherever you want.'),
+      const SizedBox(height:14),
+      GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:presets.length,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:3,childAspectRatio:1.12,crossAxisSpacing:10,mainAxisSpacing:10),itemBuilder:(ctx,i){final p=presets[i];return InkWell(borderRadius:BorderRadius.circular(14),onTap:()async{final kind=p['kind'] as String;final cap=p['capacity'] as int;final shape=p['shape'] as String;await AppDb.instance.addTable(hallId:hallId!,name:'${kind=='Cabin'?'C':'T'}${tables.length+1}',capacity:cap,shape:shape,kind:kind,x:30+(tables.length%4)*125,y:30+(tables.length~/4)*125);if(mounted){Navigator.pop(c);await refresh();}},child:Container(decoration:BoxDecoration(color:Theme.of(context).colorScheme.surfaceContainerHighest,borderRadius:BorderRadius.circular(14),border:Border.all(color:Theme.of(context).colorScheme.outlineVariant)),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(p['kind']=='Cabin'?Icons.meeting_room_outlined:Icons.table_restaurant_outlined,size:27,color:Theme.of(context).colorScheme.primary),const SizedBox(height:7),Text(p['label'] as String,textAlign:TextAlign.center,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:11))])));}),
+      const SizedBox(height:10),SizedBox(width:double.infinity,child:OutlinedButton.icon(onPressed:(){Navigator.pop(c);addTableDialog();},icon:const Icon(Icons.tune),label:const Text('Custom table / cabin'))),
+    ]))));
+  }
 
   Widget _catalogTile(String title, String subtitle, int capacity, String kind, String shape, double width, double height) {
     final data = <String, Object?>{'capacity': capacity, 'kind': kind, 'shape': shape};
@@ -275,8 +253,8 @@ class _HomePageState extends State<HomePage> {
     final capacity = t['capacity'] as int;
     final kind = (t['kind'] as String?) ?? 'Table';
     final shape = t['shape'] as String;
-    final width = capacity <= 4 ? 66.0 : capacity <= 6 ? 78.0 : capacity <= 8 ? 94.0 : 108.0;
-    final height = shape == 'round' || shape == 'square' ? width : 68.0 + (capacity > 8 ? 8 : 0);
+    final width = _tableWidth(t);
+    final height = _tableHeight(t);
     return Container(
       width: width, height: height,
       decoration: BoxDecoration(
