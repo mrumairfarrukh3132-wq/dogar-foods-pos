@@ -227,11 +227,40 @@ class _HomePageState extends State<HomePage> {
         PopupMenuItem(value:'Reserved',child:Row(children:[Icon(Icons.event_available,color:Colors.blue),SizedBox(width:10),Text('Reserved')])),
         PopupMenuItem(value:'Out of Service',child:Row(children:[Icon(Icons.block,color:Colors.grey),SizedBox(width:10),Text('Out of service')])),
         const PopupMenuDivider(),
+        const PopupMenuItem(value:'copy',child:Row(children:[Icon(Icons.copy_outlined),SizedBox(width:10),Text('Copy table / cabin')])),
         const PopupMenuItem(value:'edit',child:Row(children:[Icon(Icons.edit_outlined),SizedBox(width:10),Text('Edit table')])),
         const PopupMenuItem(value:'delete',child:Row(children:[Icon(Icons.delete_outline,color:Colors.red),SizedBox(width:10),Text('Delete table')])),
       ],
     );
     if(selected==null||!mounted)return;
+    if(selected=='copy'){
+      final kind=(t['kind'] as String?)??'Table';
+      final width=_tableWidth(t);
+      final height=_tableHeight(t);
+      final sourceX=(t['x'] as num).toDouble();
+      final sourceY=(t['y'] as num).toDouble();
+      var copyX=sourceX+width+16;
+      var copyY=sourceY;
+      if(copyX+width>1400){copyX=24;copyY=sourceY+height+16;}
+      if(copyY+height>1000){copyY=24;}
+      final prefix=kind=='Cabin'?'C':'T';
+      await AppDb.instance.addTable(
+        hallId:hallId!,
+        name:'$prefix${tables.length+1}',
+        capacity:(t['capacity'] as num).toInt(),
+        shape:t['shape'] as String,
+        kind:kind,
+        width:width,
+        height:height,
+        x:copyX,
+        y:copyY,
+      );
+      await refresh();
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content:Text('${kind=='Cabin'?'Cabin':'Table'} copied as $prefix${tables.length}')),
+      );
+      return;
+    }
     if(selected=='edit'){await editTableDialog(t);return;}
     if(selected=='delete'){
       final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('Delete table?'),content:Text('Delete ${t['name']} permanently?'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('Delete'))]));
