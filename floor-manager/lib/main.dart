@@ -328,25 +328,37 @@ class _HomePageState extends State<HomePage> {
           future: AppDb.instance.waitlist(),
           builder: (context, snapshot) {
             final rows = snapshot.data ?? [];
+            final totalWaiting = rows.fold<int>(0, (sum, w) => sum + ((w['pax'] as num?)?.toInt() ?? 0));
             if (rows.isEmpty) {
               return const Center(child: Text('No guests waiting'));
             }
             return ListView(
-              children: rows.map((w) => Card(
-                child: ListTile(
-                  title: Text(w['guest'] as String),
-                  subtitle: Text(
-                    '${w['pax']} guests • waiting since ${DateFormat('hh:mm a').format(DateTime.parse(w['created_at'] as String).toLocal())}',
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.check_circle),
-                    onPressed: () async {
-                      await AppDb.instance.removeWait(w['id'] as int);
-                      if (mounted) setState(() {});
-                    },
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.groups, size: 30),
+                    title: const Text('People waiting'),
+                    trailing: Text('$totalWaiting', style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+                    subtitle: Text('${rows.length} waiting parties • updates automatically when guests are seated'),
                   ),
                 ),
-              )).toList(),
+                ...rows.map((w) => Card(
+                  child: ListTile(
+                    title: Text(w['guest'] as String),
+                    subtitle: Text(
+                      '${w['pax']} guests • waiting since ${DateFormat('hh:mm a').format(DateTime.parse(w['created_at'] as String).toLocal())}',
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.check_circle),
+                      onPressed: () async {
+                        await AppDb.instance.removeWait(w['id'] as int);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ),
+                )),
+              ],
             );
           },
         ),
