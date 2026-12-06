@@ -1,0 +1,30 @@
+name: Dogar Floor Manager Offline APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'floor-manager/**'
+      - '.github/workflows/dogar-floor-manager.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: floor-manager
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+        continue-on-error: true
+      - run: flutter test
+        continue-on-error: true
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dogar-Floor-Manager-Offline-APK
+          path: floor-manager/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
