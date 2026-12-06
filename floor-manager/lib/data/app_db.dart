@@ -1,0 +1,40 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+class AppDb {
+  AppDb._();
+  static final AppDb instance=AppDb._();
+  Database? _db;
+  Future<void> init() async {
+    final dir=await getDatabasesPath();
+    _db=await openDatabase(p.join(dir,'dogar_floor_manager.db'),version:1,onCreate:(db,v)async{
+      await db.execute('CREATE TABLE halls(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,floor_name TEXT NOT NULL,created_at TEXT NOT NULL)');
+      await db.execute('CREATE TABLE tables(id INTEGER PRIMARY KEY AUTOINCREMENT,hall_id INTEGER NOT NULL,name TEXT NOT NULL,capacity INTEGER NOT NULL,shape TEXT NOT NULL,x REAL NOT NULL,y REAL NOT NULL,status TEXT NOT NULL DEFAULT "Available",started_at TEXT,created_at TEXT NOT NULL,FOREIGN KEY(hall_id) REFERENCES halls(id))');
+      await db.execute('CREATE TABLE occupancy_history(id INTEGER PRIMARY KEY AUTOINCREMENT,table_id INTEGER NOT NULL,started_at TEXT NOT NULL,ended_at TEXT NOT NULL,duration_seconds INTEGER NOT NULL)');
+      await db.execute('CREATE TABLE reservations(id INTEGER PRIMARY KEY AUTOINCREMENT,table_id INTEGER,guest TEXT NOT NULL,phone TEXT,pax INTEGER NOT NULL,reserved_at TEXT NOT NULL,note TEXT,status TEXT NOT NULL DEFAULT "Booked")');
+      await db.execute('CREATE TABLE waitlist(id INTEGER PRIMARY KEY AUTOINCREMENT,guest TEXT NOT NULL,phone TEXT,pax INTEGER NOT NULL,created_at TEXT NOT NULL,status TEXT NOT NULL DEFAULT "Waiting")');
+    });
+    await _db!.execute('PRAGMA foreign_keys = ON');
+  }
+  Database get db=>_db!;
+  Future<int> addHall(String name,String floor)=>db.insert('halls',{'name':name,'floor_name':floor,'created_at':DateTime.now().toUtc().toIso8601String()});
+  Future<List<Map<String,Object?>>> halls()=>db.query('halls',orderBy:'id');
+  Future<int> addTable({required int hallId,required String name,required int capacity,required String shape,required double x,required double y})=>db.insert('tables',{'hall_id':hallId,'name':name,'capacity':capacity,'shape':shape,'x':x,'y':y,'status':'Available','created_at':DateTime.now().toUtc().toIso8601String()});
+  Future<List<Map<String,Object?>>> tables(int hall)=>db.query('tables',where:'hall_id=?',whereArgs:[hall],orderBy:'id');
+  Future<void> moveTable(int id,double x,double y)=>db.update('tables',{'x':x,'y':y},where:'id=?',whereArgs:[id]);
+  Future<void> setStatus(int id,String status)=>db.update('tables',{'status':status,'started_at':status=='Occupied'?DateTime.now().toUtc().toIso8601String():null},where:'id=?',whereArgs:[id]);
+  Future<void> seat(int id)=>db.update('tables',{'status':'Occupied','started_at':DateTime.now().toUtc().toIso8601String()},where:'id=?',whereArgs:[id]);
+  Future<void> finish(int id)async{
+    final rows=await db.query('tables',where:'id=?',whereArgs:[id],limit:1);
+    if(rows.isNotEmpty&&rows.first['started_at']!=null){
+      final start=DateTime.parse(rows.first['started_at'] as String);final end=DateTime.now().toUtc();
+      await db.insert('occupancy_history',{'table_id':id,'started_at':start.toIso8601String(),'ended_at':end.toIso8601String(),'duration_seconds':end.difference(start).inSeconds});
+    }
+    await db.update('tables',{'status':'Cleaning','started_at':null},where:'id=?',whereArgs:[id]);
+  }
+  Future<int> addReservation({int? tableId,required String guest,required String phone,required int pax,required DateTime at,required String note})=>db.insert('reservations',{'table_id':tableId,'guest':guest,'phone':phone,'pax':pax,'reserved_at':at.toUtc().toIso8601String(),'note':note,'status':'Booked'});
+  Future<List<Map<String,Object?>>> reservations()=>db.query('reservations',where:'status=?',whereArgs:['Booked'],orderBy:'reserved_at');
+  Future<int> addWait(String guest,String phone,int pax)=>db.insert('waitlist',{'guest':guest,'phone':phone,'pax':pax,'created_at':DateTime.now().toUtc().toIso8601String(),'status':'Waiting'});
+  Future<List<Map<String,Object?>>> waitlist()=>db.query('waitlist',where:'status=?',whereArgs:['Waiting'],orderBy:'created_at');
+  Future<void> removeWait(int id)=>db.update('waitlist',{'status':'Seated'},where:'id=?',whereArgs:[id]);
+}
