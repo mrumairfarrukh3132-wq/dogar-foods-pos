@@ -38,5 +38,34 @@ class AppDb {
   Future<List<Map<String,Object?>>> reservations()=>db.query('reservations',where:'status=?',whereArgs:['Booked'],orderBy:'reserved_at');
   Future<int> addWait(String guest,String phone,int pax)=>db.insert('waitlist',{'guest':guest,'phone':phone,'pax':pax,'created_at':DateTime.now().toUtc().toIso8601String(),'status':'Waiting'});
   Future<List<Map<String,Object?>>> waitlist()=>db.query('waitlist',where:'status=?',whereArgs:['Waiting'],orderBy:'created_at');
+  Future<int> seatGuestsFromWaitlist(int guestCount) async {
+    if (guestCount <= 0) return 0;
+    return db.transaction<int>((txn) async {
+      var remaining = guestCount;
+      var consumed = 0;
+      final waiting = await txn.query(
+        'waitlist',
+        columns: ['id', 'pax'],
+        where: 'status=?',
+        whereArgs: ['Waiting'],
+        orderBy: 'created_at ASC, id ASC',
+      );
+      for (final row in waiting) {
+        if (remaining <= 0) break;
+        final id = row['id'] as int;
+        final pax = (row['pax'] as num).toInt();
+        final take = pax < remaining ? pax : remaining;
+        final left = pax - take;
+        if (left == 0) {
+          await txn.update('waitlist', {'status': 'Seated', 'pax': 0}, where: 'id=?', whereArgs: [id]);
+        } else {
+          await txn.update('waitlist', {'pax': left}, where: 'id=?', whereArgs: [id]);
+        }
+        remaining -= take;
+        consumed += take;
+      }
+      return consumed;
+    });
+  }
   Future<void> removeWait(int id)=>db.update('waitlist',{'status':'Seated'},where:'id=?',whereArgs:[id]);
 }
