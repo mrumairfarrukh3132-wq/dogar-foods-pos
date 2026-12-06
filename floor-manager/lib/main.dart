@@ -198,13 +198,13 @@ class _HomePageState extends State<HomePage> {
 
   Widget floorPlan() => Column(children:[
     Padding(padding:const EdgeInsets.fromLTRB(12,10,12,8),child:Wrap(alignment:WrapAlignment.spaceBetween,crossAxisAlignment:WrapCrossAlignment.center,spacing:8,runSpacing:8,children:[
-      Text('FLOOR PLAN',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w800)),
+      Text('FLOOR PLAN  •  Press & hold to move',style:Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w800)),
       OutlinedButton.icon(onPressed:showDropTables,icon:const Icon(Icons.dashboard_customize_outlined),label:const Text('Drop Tables')),
       FilledButton.icon(onPressed:addTableDialog,icon:const Icon(Icons.add),label:const Text('Add Table')),
     ])),
     Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(spacing:10,runSpacing:6,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
     Expanded(child:InteractiveViewer(transformationController:_floorTransform,constrained:false,minScale:.45,maxScale:2.5,boundaryMargin:const EdgeInsets.all(220),child:Container(key:_floorCanvasKey,width:1400,height:1000,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
-      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:()=>tableActions(t),onPanUpdate:(d){final scale=_floorTransform.value.getMaxScaleOnAxis().clamp(.45,2.5);final nx=((t['x'] as num).toDouble()+d.delta.dx/scale).clamp(0,1320).toDouble();final ny=((t['y'] as num).toDouble()+d.delta.dy/scale).clamp(0,920).toDouble();t['x']=nx;t['y']=ny;if(mounted)setState((){});},onPanEnd:(d){AppDb.instance.moveTable(t['id'] as int,(t['x'] as num).toDouble(),(t['y'] as num).toDouble());},child:_floorItem(t))),
+      for(final t in tables) Positioned(left:(t['x'] as num).toDouble(),top:(t['y'] as num).toDouble(),child:GestureDetector(behavior:HitTestBehavior.opaque,onTap:()=>tableActions(t),onLongPressMoveUpdate:(d){final render=_floorCanvasKey.currentContext?.findRenderObject() as RenderBox?;if(render==null)return;final local=render.globalToLocal(d.globalPosition);final nx=(local.dx-_tableWidth(t)/2).clamp(0,1400-_tableWidth(t)).toDouble();final ny=(local.dy-_tableHeight(t)/2).clamp(0,1000-_tableHeight(t)).toDouble();t['x']=nx;t['y']=ny;if(mounted)setState((){});},onLongPressEnd:(d){AppDb.instance.moveTable(t['id'] as int,(t['x'] as num).toDouble(),(t['y'] as num).toDouble());},child:_floorItem(t))),
       if(tables.isEmpty) const Center(child:Text('No tables yet. Tap Add Table or Drop Tables.',textAlign:TextAlign.center)),
     ])))),
   ]);
