@@ -37,6 +37,24 @@ class _HomePageState extends State<HomePage> {
   final TransformationController _floorTransform = TransformationController();
   final Map<int, Offset> _dragPositions = {};
   final Map<int, Offset> _dragGrabOffsets = {};
+  int? _selectedTableId;
+  final TextEditingController _moveStepController = TextEditingController(text: '10');
+
+  Future<void> _moveSelectedBy(double dx, double dy) async {
+    final id = _selectedTableId;
+    if (id == null) return;
+    Map<String, Object?>? item;
+    for (final t in tables) { if (t['id'] == id) { item = t; break; } }
+    if (item == null) return;
+    final step = double.tryParse(_moveStepController.text.trim()) ?? 10;
+    if (step <= 0) return;
+    final current = _dragPositions[id] ?? Offset((item['x'] as num).toDouble(), (item['y'] as num).toDouble());
+    final next = Offset((current.dx + dx * step).clamp(0.0, 1400.0 - _tableWidth(item)).toDouble(), (current.dy + dy * step).clamp(0.0, 1000.0 - _tableHeight(item)).toDouble());
+    setState(() => _dragPositions[id] = next);
+    await AppDb.instance.moveTable(id, next.dx, next.dy);
+    item['x'] = next.dx;
+    item['y'] = next.dy;
+  }
 
   @override
   void initState() { super.initState(); refresh(); }
@@ -227,26 +245,31 @@ class _HomePageState extends State<HomePage> {
         PopupMenuItem(value:'Reserved',child:Row(children:[Icon(Icons.event_available,color:Colors.blue),SizedBox(width:10),Text('Reserved')])),
         PopupMenuItem(value:'Out of Service',child:Row(children:[Icon(Icons.block,color:Colors.grey),SizedBox(width:10),Text('Out of service')])),
         const PopupMenuDivider(),
+        const PopupMenuItem(value:'select',child:Row(children:[Icon(Icons.open_with),SizedBox(width:10),Text('Select for precise movement')])),
         const PopupMenuItem(value:'copy',child:Row(children:[Icon(Icons.copy_outlined),SizedBox(width:10),Text('Copy table / cabin')])),
         const PopupMenuItem(value:'edit',child:Row(children:[Icon(Icons.edit_outlined),SizedBox(width:10),Text('Edit table')])),
         const PopupMenuItem(value:'delete',child:Row(children:[Icon(Icons.delete_outline,color:Colors.red),SizedBox(width:10),Text('Delete table')])),
       ],
     );
     if(selected==null||!mounted)return;
+    if(selected=='select'){
+      setState(() => _selectedTableId = id);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('${t['name']} selected — use arrow controls to move it.')));
+      return;
+    }
     if(selected=='copy'){
       final kind=(t['kind'] as String?)??'Table';
       final width=_tableWidth(t);
       final height=_tableHeight(t);
       final sourceX=(t['x'] as num).toDouble();
       final sourceY=(t['y'] as num).toDouble();
-      var copyX=sourceX+width+16;
-      var copyY=sourceY;
-      if(copyX+width>1400){copyX=24;copyY=sourceY+height+16;}
-      if(copyY+height>1000){copyY=24;}
+      final copyX=sourceX;
+      final copyY=sourceY;
       final prefix=kind=='Cabin'?'C':'T';
+      final copyName='$prefix${tables.length+1}';
       await AppDb.instance.addTable(
         hallId:hallId!,
-        name:'$prefix${tables.length+1}',
+        name:copyName,
         capacity:(t['capacity'] as num).toInt(),
         shape:t['shape'] as String,
         kind:kind,
@@ -257,7 +280,7 @@ class _HomePageState extends State<HomePage> {
       );
       await refresh();
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content:Text('${kind=='Cabin'?'Cabin':'Table'} copied as $prefix${tables.length}')),
+        SnackBar(content:Text('${kind=='Cabin'?'Cabin':'Table'} copied at the same position as $copyName. Select it to move.')),
       );
       return;
     }
@@ -336,6 +359,20 @@ class _HomePageState extends State<HomePage> {
       FilledButton.icon(onPressed:addTableDialog,icon:const Icon(Icons.add),label:const Text('Add Table')),
     ])),
     Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),child:Wrap(spacing:10,runSpacing:6,children:['Available','Reserved','Occupied','Cleaning','Out of Service'].map((s)=>Row(mainAxisSize:MainAxisSize.min,children:[CircleAvatar(radius:5,backgroundColor:statusColor(s)),const SizedBox(width:4),Text(s,style:const TextStyle(fontSize:11))])).toList())),
+    if (_selectedTableId != null && tables.any((t) => t['id'] == _selectedTableId))
+      Card(margin:const EdgeInsets.fromLTRB(12,4,12,8),child:Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),child:Row(children:[
+        Expanded(child:Text('Move: ${tables.firstWhere((t)=>t['id']==_selectedTableId)['name']}',style:const TextStyle(fontWeight:FontWeight.bold))),
+        const Text('Step'),
+        SizedBox(width:58,child:TextField(controller:_moveStepController,keyboardType:TextInputType.number,textAlign:TextAlign.center,decoration:const InputDecoration(isDense:true,contentPadding:EdgeInsets.symmetric(vertical:7,horizontal:5),border:OutlineInputBorder()))),
+        const SizedBox(width:6),
+        IconButton(tooltip:'Move left',visualDensity:VisualDensity.compact,onPressed:()=>_moveSelectedBy(-1,0),icon:const Icon(Icons.arrow_left)),
+        Column(mainAxisSize:MainAxisSize.min,children:[
+          IconButton(tooltip:'Move up',visualDensity:VisualDensity.compact,onPressed:()=>_moveSelectedBy(0,-1),icon:const Icon(Icons.arrow_drop_up)),
+          IconButton(tooltip:'Move down',visualDensity:VisualDensity.compact,onPressed:()=>_moveSelectedBy(0,1),icon:const Icon(Icons.arrow_drop_down)),
+        ]),
+        IconButton(tooltip:'Move right',visualDensity:VisualDensity.compact,onPressed:()=>_moveSelectedBy(1,0),icon:const Icon(Icons.arrow_right)),
+        IconButton(tooltip:'Deselect',visualDensity:VisualDensity.compact,onPressed:()=>setState(()=>_selectedTableId=null),icon:const Icon(Icons.close)),
+      ]))),
     Expanded(child:InteractiveViewer(transformationController:_floorTransform,panEnabled:false,scaleEnabled:true,constrained:false,minScale:.45,maxScale:2.5,boundaryMargin:const EdgeInsets.all(220),child:Container(key:_floorCanvasKey,width:1400,height:1000,color:Theme.of(context).colorScheme.surface,child:Stack(children:[
       for(final t in tables) Positioned(left:_dragPositions[t['id'] as int]?.dx ?? (t['x'] as num).toDouble(),top:_dragPositions[t['id'] as int]?.dy ?? (t['y'] as num).toDouble(),child:_tableDraggable(t)),
       if(tables.isEmpty) const Center(child:Text('No tables yet. Tap Add Table or Drop Tables.',textAlign:TextAlign.center)),
